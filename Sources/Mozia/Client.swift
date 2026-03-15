@@ -1,0 +1,118 @@
+import Foundation
+
+/// API error with status code and optional validation errors.
+public struct MoziaError: Error {
+    public let message: String
+    public let status: Int
+    public let errors: [String: [String]]?
+
+    public init(message: String, status: Int, errors: [String: [String]]? = nil) {
+        self.message = message
+        self.status = status
+        self.errors = errors
+    }
+}
+
+extension MoziaError: LocalizedError {
+    public var errorDescription: String? { message }
+}
+
+/// Configuration for the Mozia client.
+public struct MoziaConfig {
+    /// Base URL of the Mozia API (e.g. https://api.mozia.io)
+    public let serverURL: String
+    /// App Key (REST API Key) for authentication
+    public let appKey: String
+    /// Optional session token for app user authentication
+    public let sessionToken: String?
+
+    public init(serverURL: String, appKey: String, sessionToken: String? = nil) {
+        self.serverURL = serverURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+        self.appKey = appKey
+        self.sessionToken = sessionToken
+    }
+}
+
+/// Low-level request options.
+public struct RequestOptions {
+    public var method: String
+    public var body: Data?
+    public var headers: [String: String]
+
+    public init(method: String = "GET", body: Data? = nil, headers: [String: String] = [:]) {
+        self.method = method
+        self.body = body
+        self.headers = headers
+    }
+}
+
+/// Builds an app-scoped API path.
+public func appPath(appId: AppId, path: String) -> String {
+    "/api/apps/\(appId)\(path)"
+}
+
+/// Thin URLSession wrapper for Mozia API requests.
+public func request<T: Decodable>(
+    config: MoziaConfig,
+    path: String,
+    options: RequestOptions = RequestOptions()
+) async throws -> T {
+    let base = config.serverURL.hasSuffix("/") ? String(config.serverURL.dropLast()) : config.serverURL
+    guard let url = URL(string: base + path) else {
+        throw MoziaError(message: "Invalid URL", status: 0)
+    }
+
+    var urlRequest = URLRequest(url: url)
+    urlRequest.httpMethod = options.method
+    urlRequest.setValue("application/json", forHTTPHeaderField: "Accept")
+    urlRequest.setValue(config.appKey, forHTTPHeaderField: "X-Mozia-App-Key")
+
+    if let token = config.sessionToken {
+        urlRequest.setValue(token, forHTTPHeaderField: "X-Mozia-Session-Token")
+    }
+
+    for (key, value) in options.headers {
+        urlRequest.setValue(value, forHTTPHeaderField: key)
+    }
+
+    if let body = options.body, !body.isEmpty {
+        if urlRequest.value(forHTTPHeaderField: "Content-Type") == nil {
+            urlRequest.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        }
+        urlRequest.httpBody = body
+    }
+
+    let (data, response) = try await URLSession.shared.data(for: urlRequest)
+
+    guard let httpResponse = response as? HTTPURLResponse else {
+        throw MoziaError(message: "Invalid response", status: 0)
+    }
+
+    if !(200...299).contains(httpResponse.statusCode) {
+        let errorBody = try? JSONDecoder().decode(ErrorResponse.self, from: data)
+        throw MoziaError(
+            message: errorBody?.message ?? "Request failed: \(httpResponse.statusCode)",
+            status: httpResponse.statusCode,
+            errors: errorBody?.errors
+        )
+    }
+
+    if httpResponse.statusCode == 204 {
+        return EmptyResponse() as! T
+    }
+
+    return try JSONDecoder().decode(T.self, from: data)
+}
+
+/// Used for 204 No Content responses.
+public struct EmptyResponse: Decodable {
+    public init() {}
+    public init(from decoder: Decoder) throws {
+        self.init()
+    }
+}
+
+private struct ErrorResponse: Decodable {
+    let message: String?
+    let errors: [String: [String]]?
+}
