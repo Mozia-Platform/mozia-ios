@@ -19,7 +19,7 @@ extension MoziaError: LocalizedError {
 
 /// Configuration for the Mozia client.
 public struct MoziaConfig {
-    /// Base URL of the Mozia API (e.g. https://api.mozia.io)
+    /// Base URL of the Mozia API (e.g. https://your-mozia-server.com)
     public let serverURL: String
     /// App Key (REST API Key) for authentication
     public let appKey: String

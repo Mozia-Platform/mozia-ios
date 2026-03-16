@@ -8,14 +8,14 @@ final class MoziaTests: XCTestCase {
     }
 
     func testMoziaConfig() {
-        let config = MoziaConfig(serverURL: "https://api.mozia.io", appKey: "key")
-        XCTAssertEqual(config.serverURL, "https://api.mozia.io")
+        let config = MoziaConfig(serverURL: "https://your-mozia-server.com", appKey: "key")
+        XCTAssertEqual(config.serverURL, "https://your-mozia-server.com")
         XCTAssertEqual(config.appKey, "key")
         XCTAssertNil(config.sessionToken)
     }
 
     func testMoziaClient() {
-        let config = MoziaConfig(serverURL: "https://api.mozia.io", appKey: "key")
+        let config = MoziaConfig(serverURL: "https://your-mozia-server.com", appKey: "key")
         let mozia = Mozia(config: config)
         XCTAssertNotNil(mozia.auth)
         XCTAssertNotNil(mozia.records)
