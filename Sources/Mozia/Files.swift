@@ -7,8 +7,8 @@ public func createFiles(config: MoziaConfig) -> FilesAPI {
 public struct FilesAPI {
     let config: MoziaConfig
 
-    public func list(appId: AppId, limit: Int = 20, offset: Int = 0) async throws -> FileListResponse {
-        try await request(config: config, path: appPath(appId: appId, path: "/files?limit=\(limit)&offset=\(offset)"))
+    public func list(appId: AppId, limit: Int = 20, skip: Int = 0) async throws -> FileListResponse {
+        try await request(config: config, path: appPath(appId: appId, path: "/files?limit=\(limit)&skip=\(skip)"))
     }
 
     public func upload(appId: AppId, data: Data, filename: String = "file") async throws -> FileResponse {

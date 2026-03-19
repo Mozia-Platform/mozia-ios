@@ -31,7 +31,7 @@ let client = mozia.withSession(auth.data.sessionToken)
 
 // Records
 let records = try await client.records.query(appId: 1.asAppId, collectionId: 1, params: QueryParams(
-    whereClause: ["status": "active"],
+    where: ["status": "active"],
     limit: 10
 ))
 try await client.records.create(appId: 1.asAppId, collectionId: 1, data: ["title": "Hello"])

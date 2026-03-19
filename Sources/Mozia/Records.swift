@@ -9,7 +9,7 @@ public struct RecordsAPI {
 
     public func query(appId: AppId, collectionId: Int, params: QueryParams = QueryParams()) async throws -> PaginatedResponse<MoziaRecord> {
         var qs: [String] = []
-        if let w = params.whereClause, let data = try? JSONSerialization.data(withJSONObject: w),
+        if let w = params.`where`, let data = try? JSONSerialization.data(withJSONObject: w),
            let str = String(data: data, encoding: .utf8),
            let encoded = str.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed) {
             qs.append("where=\(encoded)")

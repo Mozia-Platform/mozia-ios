@@ -44,8 +44,10 @@ public struct PaginatedResponse<T: Decodable>: Decodable {
 }
 
 /// Query parameters for record listing.
+/// Aligns with JS/Android: use `where` (matches API query param).
 public struct QueryParams {
-    public var whereClause: [String: Any]?
+    /// Parse-style where clause, e.g. ["status": "active"] or ["price": ["$gt": 100]]
+    public var `where`: [String: Any]?
     public var order: String?
     public var limit: Int?
     public var skip: Int?
@@ -53,14 +55,14 @@ public struct QueryParams {
     public var cursorDirection: String?
 
     public init(
-        whereClause: [String: Any]? = nil,
+        where: [String: Any]? = nil,
         order: String? = nil,
         limit: Int? = nil,
         skip: Int? = nil,
         cursor: String? = nil,
         cursorDirection: String? = nil
     ) {
-        self.whereClause = whereClause
+        self.`where` = `where`
         self.order = order
         self.limit = limit
         self.skip = skip
