@@ -53,6 +53,7 @@ public struct QueryParams {
     public var skip: Int?
     public var cursor: String?
     public var cursorDirection: String?
+    public var includeTotal: Bool?
 
     public init(
         where: [String: Any]? = nil,
@@ -60,7 +61,8 @@ public struct QueryParams {
         limit: Int? = nil,
         skip: Int? = nil,
         cursor: String? = nil,
-        cursorDirection: String? = nil
+        cursorDirection: String? = nil,
+        includeTotal: Bool? = nil
     ) {
         self.`where` = `where`
         self.order = order
@@ -68,6 +70,7 @@ public struct QueryParams {
         self.skip = skip
         self.cursor = cursor
         self.cursorDirection = cursorDirection
+        self.includeTotal = includeTotal
     }
 }
 
