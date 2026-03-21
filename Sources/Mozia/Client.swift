@@ -4,11 +4,13 @@ import Foundation
 public struct MoziaError: Error {
     public let message: String
     public let status: Int
+    public let code: String?
     public let errors: [String: [String]]?
 
-    public init(message: String, status: Int, errors: [String: [String]]? = nil) {
+    public init(message: String, status: Int, code: String? = nil, errors: [String: [String]]? = nil) {
         self.message = message
         self.status = status
+        self.code = code
         self.errors = errors
     }
 }
@@ -93,6 +95,7 @@ public func request<T: Decodable>(
         throw MoziaError(
             message: errorBody?.message ?? "Request failed: \(httpResponse.statusCode)",
             status: httpResponse.statusCode,
+            code: errorBody?.code,
             errors: errorBody?.errors
         )
     }
@@ -114,5 +117,6 @@ public struct EmptyResponse: Decodable {
 
 private struct ErrorResponse: Decodable {
     let message: String?
+    let code: String?
     let errors: [String: [String]]?
 }

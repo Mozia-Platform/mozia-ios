@@ -32,7 +32,8 @@ let client = mozia.withSession(auth.data.sessionToken)
 // Records
 let records = try await client.records.query(appId: 1.asAppId, collectionId: 1, params: QueryParams(
     where: ["status": "active"],
-    limit: 10
+    limit: 10,
+    includeTotal: false
 ))
 try await client.records.create(appId: 1.asAppId, collectionId: 1, data: ["title": "Hello"])
 try await client.records.patch(appId: 1.asAppId, collectionId: 1, recordId: 1, data: ["status": "archived"])
@@ -51,7 +52,7 @@ try await client.functions.invoke(appId: 1.asAppId, name: "myFunction", params: 
 let unsubscribe = try await mozia.livequerySubscribe(
     appId: 1.asAppId,
     collection: "posts",
-    query: ["where": ["status": "published"], "order": "-created_at"]
+    query: ["where": ["status": "published"], "order": "-createdAt"]
 )
 // later: try await unsubscribe()
 ```

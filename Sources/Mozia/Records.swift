@@ -18,8 +18,8 @@ public struct RecordsAPI {
         if let l = params.limit { qs.append("limit=\(l)") }
         if let s = params.skip { qs.append("skip=\(s)") }
         if let c = params.cursor { qs.append("cursor=\(c)") }
-        if let d = params.cursorDirection { qs.append("cursor_direction=\(d)") }
-        if params.includeTotal == false { qs.append("include_total=false") }
+        if let d = params.cursorDirection { qs.append("cursorDirection=\(d)") }
+        if params.includeTotal == false { qs.append("includeTotal=false") }
         let suffix = qs.isEmpty ? "" : "?" + qs.joined(separator: "&")
         let path = appPath(appId: appId, path: "/collections/\(collectionId)/records" + suffix)
         return try await request(config: config, path: path)

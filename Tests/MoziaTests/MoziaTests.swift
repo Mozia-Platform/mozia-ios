@@ -23,4 +23,30 @@ final class MoziaTests: XCTestCase {
         XCTAssertNotNil(mozia.push)
         XCTAssertNotNil(mozia.functions)
     }
+
+    func testQueryParamsSupportFrozenContractFields() {
+        let params = QueryParams(
+            where: ["status": "active"],
+            order: "-createdAt",
+            limit: 10,
+            skip: 5,
+            cursor: "opaque-token",
+            cursorDirection: "before",
+            includeTotal: false
+        )
+
+        XCTAssertEqual(params.order, "-createdAt")
+        XCTAssertEqual(params.limit, 10)
+        XCTAssertEqual(params.skip, 5)
+        XCTAssertEqual(params.cursor, "opaque-token")
+        XCTAssertEqual(params.cursorDirection, "before")
+        XCTAssertEqual(params.includeTotal, false)
+    }
+
+    func testMoziaErrorSupportsOptionalCode() {
+        let error = MoziaError(message: "Quota exceeded", status: 429, code: "RATE_LIMIT")
+        XCTAssertEqual(error.message, "Quota exceeded")
+        XCTAssertEqual(error.status, 429)
+        XCTAssertEqual(error.code, "RATE_LIMIT")
+    }
 }
