@@ -23,9 +23,16 @@ extension MoziaError: LocalizedError {
 public struct MoziaConfig {
     /// Base URL of the Mozia API (e.g. https://your-mozia-server.com)
     public let serverURL: String
-    /// App Key (REST API Key) for authentication
+    /// App key for authentication.
+    ///
+    /// In a client application this must be a PUBLIC key type (`javascript_key`,
+    /// `client_key` or `dotnet_key`). Never ship a secret key — `rest_api_key`,
+    /// `master_key`, `webhook_key` or `file_key` — in an app binary: it can be read out
+    /// of the shipped code and carries write access to every record in the app.
     public let appKey: String
-    /// Optional session token for app user authentication
+    /// App-user session token. Required for record writes and file uploads, which a
+    /// public key is never authorized to perform, and it reaches collections granted to
+    /// app users rather than those granted to public keys. Neither is granted by default.
     public let sessionToken: String?
 
     public init(serverURL: String, appKey: String, sessionToken: String? = nil) {

@@ -25,6 +25,31 @@ public struct FilesAPI {
                 headers: ["Content-Type": "multipart/form-data; boundary=\(boundary)"]))
     }
 
+    public func download(appId: AppId, fileId: Int) async throws -> Data {
+        let base = config.serverURL.hasSuffix("/") ? String(config.serverURL.dropLast()) : config.serverURL
+        guard let url = URL(string: base + appPath(appId: appId, path: "/files/\(fileId)")) else {
+            throw MoziaError(message: "Invalid URL", status: 0)
+        }
+
+        var request = URLRequest(url: url)
+        request.setValue("application/octet-stream", forHTTPHeaderField: "Accept")
+        request.setValue(config.appKey, forHTTPHeaderField: "X-Mozia-App-Key")
+        if let sessionToken = config.sessionToken {
+            request.setValue(sessionToken, forHTTPHeaderField: "X-Mozia-Session-Token")
+        }
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let httpResponse = response as? HTTPURLResponse else {
+            throw MoziaError(message: "Invalid response", status: 0)
+        }
+        guard (200...299).contains(httpResponse.statusCode) else {
+            throw MoziaError(message: "File download failed", status: httpResponse.statusCode)
+        }
+
+        return data
+    }
+
+    @available(*, deprecated, message: "A bare URL is not authenticated. Use download instead.")
     public func getUrl(appId: AppId, fileId: Int) -> String {
         let base = config.serverURL.hasSuffix("/") ? String(config.serverURL.dropLast()) : config.serverURL
         return base + appPath(appId: appId, path: "/files/\(fileId)")

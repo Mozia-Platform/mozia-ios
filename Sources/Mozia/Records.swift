@@ -29,22 +29,33 @@ public struct RecordsAPI {
         try await request(config: config, path: appPath(appId: appId, path: "/collections/\(collectionId)/records/\(recordId)"))
     }
 
-    public func create(appId: AppId, collectionId: Int, data: [String: Any]) async throws -> RecordResponse {
-        let payload = ["data": data]
+    /// Creates a record.
+    ///
+    /// Requires an app-user session token — a public app key alone is not authorized to
+    /// write. Without `acl` the record is owner-scoped: readable and writable by its
+    /// creator only.
+    public func create(appId: AppId, collectionId: Int, data: [String: Any], acl: [String: Any]? = nil) async throws -> RecordResponse {
+        var payload: [String: Any] = ["data": data]
+        if let acl { payload["acl"] = acl }
         let body = try JSONSerialization.data(withJSONObject: payload)
         let opts = RequestOptions(method: "POST", body: body)
         return try await request(config: config, path: appPath(appId: appId, path: "/collections/\(collectionId)/records"), options: opts)
     }
 
-    public func update(appId: AppId, collectionId: Int, recordId: Int, data: [String: Any]) async throws -> RecordResponse {
-        let payload = ["data": data]
+    /// Updates a record. Only the record's creator may pass `acl`.
+    public func update(appId: AppId, collectionId: Int, recordId: Int, data: [String: Any], acl: [String: Any]? = nil) async throws -> RecordResponse {
+        var payload: [String: Any] = ["data": data]
+        if let acl { payload["acl"] = acl }
         let body = try JSONSerialization.data(withJSONObject: payload)
         let opts = RequestOptions(method: "PUT", body: body)
         return try await request(config: config, path: appPath(appId: appId, path: "/collections/\(collectionId)/records/\(recordId)"), options: opts)
     }
 
-    public func patch(appId: AppId, collectionId: Int, recordId: Int, data: [String: Any]) async throws -> RecordResponse {
-        let payload = ["data": data]
+    /// Partial update. Resolves to the same server-side handler as `update`, so only the
+    /// record's creator may pass `acl`.
+    public func patch(appId: AppId, collectionId: Int, recordId: Int, data: [String: Any], acl: [String: Any]? = nil) async throws -> RecordResponse {
+        var payload: [String: Any] = ["data": data]
+        if let acl { payload["acl"] = acl }
         let body = try JSONSerialization.data(withJSONObject: payload)
         let opts = RequestOptions(method: "PATCH", body: body)
         return try await request(config: config, path: appPath(appId: appId, path: "/collections/\(collectionId)/records/\(recordId)"), options: opts)

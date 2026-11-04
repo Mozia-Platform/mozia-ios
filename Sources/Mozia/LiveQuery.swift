@@ -5,6 +5,7 @@ public enum LiveQueryEventType: String {
     case created = "record.created"
     case updated = "record.updated"
     case deleted = "record.deleted"
+    case removed = "record.removed"
 }
 
 /// Payload for a realtime record event.
@@ -22,14 +23,21 @@ public struct LiveQueryEventPayload: Decodable {
     public struct LiveQueryRecord: Decodable {
         public let id: Int
         public let data: [String: AnyCodable]
-        public let acl: [String: AnyCodable]?
         public let createdAt: String?
         public let updatedAt: String?
 
         enum CodingKeys: String, CodingKey {
-            case id, data, acl
+            case id, data
             case createdAt = "created_at"
             case updatedAt = "updated_at"
+        }
+
+        public init(from decoder: Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            id = try container.decode(Int.self, forKey: .id)
+            data = try container.decodeIfPresent([String: AnyCodable].self, forKey: .data) ?? [:]
+            createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
+            updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
         }
     }
 }

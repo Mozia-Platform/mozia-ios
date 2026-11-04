@@ -148,7 +148,8 @@ public struct File: Decodable {
     public let id: Int
     public let appId: Int
     public let filename: String
-    public let path: String
+    /// Storage paths are private and omitted by the API.
+    public let path: String?
     public let mimeType: String
     public let size: Int
     public let createdAt: String
@@ -161,31 +162,79 @@ public struct File: Decodable {
     }
 }
 
-/// Auth signup payload.
-public struct SignupParams: Encodable {
-    public var email: String?
-    public var username: String?
-    public var password: String
-    public var data: [String: AnyCodable]?
+/// Optional device metadata recorded against the session and used to create or update
+/// a push installation. Only these three fields are accepted by the server.
+public struct DeviceInfo: Encodable {
+    public var deviceName: String?
+    public var os: String?
+    public var browser: String?
 
-    public init(email: String? = nil, username: String? = nil, password: String, data: [String: AnyCodable]? = nil) {
+    public init(deviceName: String? = nil, os: String? = nil, browser: String? = nil) {
+        self.deviceName = deviceName
+        self.os = os
+        self.browser = browser
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case deviceName = "device_name"
+        case os
+        case browser
+    }
+}
+
+/// App-user signup payload.
+///
+/// Everything but `deviceInfo` is required, and `passwordConfirmation` is not a
+/// formality: the server validates `password` with `confirmed`, so a signup without it
+/// is rejected with 422 rather than quietly accepted.
+public struct SignupParams: Encodable {
+    public var name: String
+    public var email: String
+    public var password: String
+
+    /// Must equal `password`. Sent as `password_confirmation`.
+    public var passwordConfirmation: String
+    public var deviceInfo: DeviceInfo?
+
+    public init(
+        name: String,
+        email: String,
+        password: String,
+        passwordConfirmation: String,
+        deviceInfo: DeviceInfo? = nil
+    ) {
+        self.name = name
         self.email = email
-        self.username = username
         self.password = password
-        self.data = data
+        self.passwordConfirmation = passwordConfirmation
+        self.deviceInfo = deviceInfo
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case name
+        case email
+        case password
+        case passwordConfirmation = "password_confirmation"
+        case deviceInfo = "device_info"
     }
 }
 
 /// Auth login payload.
 public struct LoginParams: Encodable {
-    public var email: String?
-    public var username: String?
+    public var email: String
     public var password: String
+    public var deviceInfo: DeviceInfo?
 
-    public init(email: String? = nil, username: String? = nil, password: String) {
+    public init(email: String, password: String, deviceInfo: DeviceInfo? = nil) {
         self.email = email
-        self.username = username
         self.password = password
+        self.deviceInfo = deviceInfo
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case email
+        case password
+        case deviceInfo = "device_info"
     }
 }
 

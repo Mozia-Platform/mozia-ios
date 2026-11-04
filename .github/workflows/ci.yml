@@ -1,0 +1,60 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - main
+      - develop
+      - 'phase-0/**'
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: Build and test
+    # macOS is required: the package targets Apple platforms and swift-tools 5.9.
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      # Pinned rather than whatever the image defaults to, so a runner image refresh
+      # cannot change the compiler under an untouched branch.
+      - name: Select Xcode
+        run: sudo xcode-select -switch /Applications/Xcode_15.4.app
+
+      - name: Versions
+        run: |
+          swift --version
+          xcodebuild -version
+
+      - name: Cache SwiftPM
+        uses: actions/cache@v4
+        with:
+          path: .build
+          key: spm-${{ runner.os }}-${{ hashFiles('Package.swift', 'Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-
+
+      - name: Resolve dependencies
+        run: swift package resolve
+
+      - name: Build
+        run: swift build -v
+
+      - name: Test
+        run: swift test -v
+
+      # The realtime payload must not carry record ACLs: a subscriber would learn which
+      # other app users can read a record, and which fields are hidden from whom.
+      - name: Live-query payloads do not decode an ACL
+        run: |
+          if grep -rn "acl" Sources/Mozia/Types.swift | grep -i "liveQuery\|LiveQueryRecord"; then
+            echo "::error::the live-query record type references an ACL"
+            exit 1
+          fi
+          echo "ok: no ACL on the live-query record type"
