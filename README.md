@@ -1,4 +1,19 @@
-# Mozia iOS SDK
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/mozia-wordmark-panel.png">
+    <img src=".github/assets/mozia-wordmark.png" alt="Mozia" width="320">
+  </picture>
+</p>
+
+<p align="center">
+  <strong>Your Backend. Your Database. Your Hosting.</strong>
+</p>
+
+<p align="center">The Swift client for Mozia — async/await, no dependencies beyond Foundation.</p>
+
+---
+
+> **Availability.** **No release tag**, so Swift Package Manager cannot resolve a version.
 
 Mozia Swift SDK for iOS — a thin wrapper around the Mozia MBaaS API.
 
