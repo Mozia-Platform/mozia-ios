@@ -19,13 +19,15 @@ Mozia Swift SDK for iOS — a thin wrapper around the Mozia MBaaS API.
 
 ## Installation
 
-Add the package to your project via Swift Package Manager:
+Once the repository is public and a version is tagged, add the package with Swift Package Manager:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/mozia-platform/mozia-ios.git", from: "0.1.0"),
+    .package(url: "https://github.com/Mozia-Platform/mozia-ios.git", from: "<tagged version>"),
 ]
 ```
+
+The repository is not public and has no tag today, so this will fail to resolve.
 
 ## Quick Start
 
