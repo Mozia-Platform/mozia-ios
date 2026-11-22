@@ -60,15 +60,14 @@ jobs:
       - name: Build
         run: swift build -v
 
+      # The live suite (Tests/MoziaLiveTests) needs a running Mozia Core; it is skipped here.
       - name: Test
-        run: swift test -v
+        run: swift test --skip MoziaLiveTests
 
       # The realtime payload must not carry record ACLs: a subscriber would learn which
-      # other app users can read a record, and which fields are hidden from whom.
-      - name: Live-query payloads do not decode an ACL
+      # other app users can read a record, and which fields are hidden from whom. Same
+      # script as CircleCI; the self-test proves the guard is not vacuous.
+      - name: Live-query record type has no ACL (with self-test)
         run: |
-          if grep -rn "acl" Sources/Mozia/Types.swift | grep -i "liveQuery\|LiveQueryRecord"; then
-            echo "::error::the live-query record type references an ACL"
-            exit 1
-          fi
-          echo "ok: no ACL on the live-query record type"
+          scripts/check-livequery-acl.sh --self-test
+          scripts/check-livequery-acl.sh
