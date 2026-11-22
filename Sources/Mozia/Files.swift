@@ -14,7 +14,7 @@ public struct FilesAPI: Sendable {
     public static let maxUploadBytes = 50 * 1024 * 1024
 
     public func list(appId: AppId, limit: Int = 20, skip: Int = 0) async throws -> FileListResponse {
-        try await request(config: config, path: appPath(appId: appId, path: "/files"),
+        try await request(config: config, path: apiPath(appId, "/files"),
                           query: [("limit", String(limit)), ("skip", String(skip))])
     }
 
@@ -44,7 +44,7 @@ public struct FilesAPI: Sendable {
         body.append(data)
         body.append(Data("\r\n--\(boundary)--\r\n".utf8))
 
-        return try await request(config: config, path: appPath(appId: appId, path: "/files"),
+        return try await request(config: config, path: apiPath(appId, "/files"),
             options: RequestOptions(method: "POST", body: body,
                 headers: ["Content-Type": "multipart/form-data; boundary=\(boundary)"]))
     }
@@ -52,7 +52,7 @@ public struct FilesAPI: Sendable {
     /// Downloads a file's bytes with the configured app key and session. A failure carries
     /// Core's status, code and message.
     public func download(appId: AppId, fileId: Int) async throws -> Data {
-        let url = try makeURL(config: config, path: appPath(appId: appId, path: "/files/\(fileId)"))
+        let url = try makeURL(config: config, path: apiPath(appId, "/files/\(fileId)"))
         var request = URLRequest(url: url)
         // `*/*` so an error answer can still be Core's JSON envelope.
         request.setValue("*/*", forHTTPHeaderField: "Accept")
@@ -67,7 +67,7 @@ public struct FilesAPI: Sendable {
     }
 
     public func delete(appId: AppId, fileId: Int) async throws {
-        let _: EmptyResponse = try await request(config: config, path: appPath(appId: appId, path: "/files/\(fileId)"),
+        let _: EmptyResponse = try await request(config: config, path: apiPath(appId, "/files/\(fileId)"),
             options: RequestOptions(method: "DELETE"))
     }
 

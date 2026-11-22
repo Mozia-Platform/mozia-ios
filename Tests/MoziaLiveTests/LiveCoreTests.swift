@@ -36,6 +36,13 @@ final class LiveCoreTests: XCTestCase {
         XCTAssertEqual(keyError?.status, 401)
         XCTAssertEqual(keyError?.code, "UNAUTHENTICATED")
 
+        // Core answers a non-numeric app id with a code-less 500; the SDK refuses it first.
+        let slug = await expectError { try await w.owner.client.auth.me(appId: "not-numeric".asAppId) }
+        XCTAssertEqual(slug?.code, "INVALID_ARGUMENT")
+        XCTAssertEqual(slug?.status, 0)
+        let numericString = try await w.owner.client.auth.me(appId: String(w.app.appId).asAppId)
+        XCTAssertEqual(numericString.data.user.id, w.owner.id)
+
         let signupError = await expectError {
             try await w.anon.auth.signup(appId: w.app.appId.asAppId, params: SignupParams(
                 name: "X", email: "not-an-email", password: "Password123!", passwordConfirmation: "different"))

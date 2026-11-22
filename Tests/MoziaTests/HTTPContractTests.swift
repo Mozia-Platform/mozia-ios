@@ -97,6 +97,15 @@ final class HTTPContractTests: XCTestCase {
         XCTAssertEqual(error?.retryAfter, 42)
     }
 
+    /// Core 1.0's throttled 429 carries no Retry-After header (bootstrap/app.php); the
+    /// field is then nil, never a crash or a guess.
+    func testRateLimitWithoutRetryAfterHeader() async throws {
+        let server = StubServer { _ in .json(429, #"{"success":false,"message":"Too Many Attempts.","code":"RATE_LIMIT"}"#) }
+        let error = await assertMoziaError { try await AuthAPI(config: server.config()).me(appId: 1.asAppId) }
+        XCTAssertEqual(error?.code, "RATE_LIMIT")
+        XCTAssertNil(error?.retryAfter)
+    }
+
     func testNullMessageNonJSONBodyAndOddErrorsShapeNeverCrash() async throws {
         let bodies: [(Int, String, [String: String], String?, String)] = [
             (500, #"{"success":false,"message":null,"code":null}"#, ["Content-Type": "application/json"], "SERVER_ERROR", "Request failed: 500"),
@@ -104,6 +113,8 @@ final class HTTPContractTests: XCTestCase {
             (429, "", [:], "RATE_LIMIT", "Request failed: 429"),
             (422, #"{"message":"Bad","code":"VALIDATION_ERROR","errors":["not","a","map"]}"#, ["Content-Type": "application/json"], "VALIDATION_ERROR", "Bad"),
             (418, "teapot", [:], nil, "Request failed: 418"),
+            // Core 1.0's answer to a non-numeric route id: no `success`, no `code`.
+            (500, "{\n    \"message\": \"Server Error\"\n}", ["Content-Type": "application/json"], "SERVER_ERROR", "Server Error"),
         ]
         for (status, body, headers, code, message) in bodies {
             let server = StubServer { _ in StubResponse(status: status, headers: headers, body: Data(body.utf8)) }

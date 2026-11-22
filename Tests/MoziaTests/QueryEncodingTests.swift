@@ -100,10 +100,32 @@ final class QueryEncodingTests: XCTestCase {
         XCTAssertEqual(server.requests.count, 0)
     }
 
-    func testSlugAppIdIsOnePathSegment() async throws {
+    func testNumericStringAppIdIsAccepted() async throws {
         let server = StubServer { _ in .json(200, #"{"data":[]}"#) }
-        _ = try await RecordsAPI(config: server.config()).query(appId: "my app/x".asAppId, collectionId: 2)
-        XCTAssertEqual(server.requests.first?.path, "/api/apps/my%20app%2Fx/collections/2/records")
+        _ = try await RecordsAPI(config: server.config()).query(appId: "42".asAppId, collectionId: 2)
+        XCTAssertEqual(server.requests.first?.path, "/api/apps/42/collections/2/records")
+    }
+
+    /// Core 1.0 answers a non-numeric `{app}` with a code-less HTTP 500, so the SDK refuses
+    /// it on the device.
+    func testNonNumericAppIdIsRefusedLocally() async throws {
+        let server = StubServer()
+        for slug in ["my-app", "my app/x", "", "4 2", "٤٢"] {
+            let error = await assertMoziaError {
+                try await RecordsAPI(config: server.config()).query(appId: slug.asAppId, collectionId: 2)
+            }
+            XCTAssertEqual(error?.code, "INVALID_ARGUMENT", slug)
+            XCTAssertEqual(error?.status, 0, slug)
+            let authError = await assertMoziaError { try await AuthAPI(config: server.config()).me(appId: slug.asAppId) }
+            XCTAssertEqual(authError?.code, "INVALID_ARGUMENT", slug)
+            let fileError = await assertMoziaError {
+                try await FilesAPI(config: server.config(sessionToken: "s")).download(appId: slug.asAppId, fileId: 1)
+            }
+            XCTAssertEqual(fileError?.code, "INVALID_ARGUMENT", slug)
+        }
+        XCTAssertEqual(server.requests.count, 0)
+        // The public path helper still percent-encodes whatever it is given.
+        XCTAssertEqual(appPath(appId: "my app/x".asAppId, path: "/x"), "/api/apps/my%20app%2Fx/x")
     }
 
     func testFileListQuery() async throws {

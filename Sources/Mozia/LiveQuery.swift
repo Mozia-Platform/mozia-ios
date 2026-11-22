@@ -183,6 +183,7 @@ func subscribe(
     timing: RealtimeTiming
 ) async throws -> @Sendable () async throws -> Void {
     let options = try config.resolvedOptions()
+    _ = try apiPath(appId, "")
     var body: [String: JSONValue] = ["collection": .string(collection)]
     if let w = query["where"] {
         guard let dict = w as? [String: Any] else {

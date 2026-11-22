@@ -27,6 +27,8 @@ public struct MoziaError: Error, Sendable {
     public enum Code {
         /// A feature that needs a server key and is refused on the device (no request sent).
         public static let clientUnsupported = "CLIENT_UNSUPPORTED"
+        /// An argument the server cannot accept, such as a non-numeric app id (no request sent).
+        public static let invalidArgument = "INVALID_ARGUMENT"
         /// A payload value that JSON cannot carry (no request sent).
         public static let invalidJSONValue = "INVALID_JSON_VALUE"
         /// An upload larger than the server's 50 MiB limit (no request sent).
@@ -185,6 +187,19 @@ public struct RequestOptions: Sendable {
 /// segment.
 public func appPath(appId: AppId, path: String) -> String {
     "/api/apps/\(percentEncode(appId.description))\(path)"
+}
+
+/// `appPath` for the SDK's own calls: Core 1.0 resolves `{app}` by numeric id only, and a
+/// non-numeric id is answered with a code-less HTTP 500, so it is refused on the device.
+func apiPath(_ appId: AppId, _ path: String) throws -> String {
+    if case .string(let s) = appId, s.isEmpty || !s.allSatisfy({ $0.isASCII && $0.isNumber }) {
+        throw MoziaError(
+            message: "App id \"\(s)\" is not numeric; Mozia Core 1.0 addresses apps by numeric id only.",
+            status: 0,
+            code: MoziaError.Code.invalidArgument
+        )
+    }
+    return appPath(appId: appId, path: path)
 }
 
 /// RFC 3986 unreserved characters, ASCII only. Everything else — including `&`, `=`, `+`,

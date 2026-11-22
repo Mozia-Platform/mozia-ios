@@ -511,6 +511,11 @@ final class RealtimeTests: XCTestCase {
             }
             XCTAssertEqual(error?.code, "INVALID_JSON_VALUE")
         }
+        let slug = await assertMoziaError {
+            try await subscribe(config: config, appId: "my-app".asAppId, collection: "notes", query: [:],
+                                callbacks: LiveQueryCallbacks(), socketFactory: reverb.factory, timing: self.fastTiming)
+        }
+        XCTAssertEqual(slug?.code, "INVALID_ARGUMENT")
         XCTAssertEqual(reverb.sockets.count, 0)
         XCTAssertEqual(server.requests.count, 0)
     }

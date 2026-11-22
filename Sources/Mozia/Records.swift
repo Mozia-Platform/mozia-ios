@@ -14,13 +14,13 @@ public struct RecordsAPI: Sendable {
     public func query(appId: AppId, collectionId: Int, params: QueryParams = QueryParams()) async throws -> PaginatedResponse<MoziaRecord> {
         try await request(
             config: config,
-            path: appPath(appId: appId, path: "/collections/\(collectionId)/records"),
+            path: apiPath(appId, "/collections/\(collectionId)/records"),
             query: try params.queryItems()
         )
     }
 
     public func get(appId: AppId, collectionId: Int, recordId: Int) async throws -> RecordResponse {
-        try await request(config: config, path: appPath(appId: appId, path: "/collections/\(collectionId)/records/\(recordId)"))
+        try await request(config: config, path: apiPath(appId, "/collections/\(collectionId)/records/\(recordId)"))
     }
 
     /// Creates a record.
@@ -29,26 +29,26 @@ public struct RecordsAPI: Sendable {
     /// write. Without `acl` the record is owner-scoped: readable and writable by its
     /// creator only.
     public func create(appId: AppId, collectionId: Int, data: [String: Any], acl: [String: Any]? = nil) async throws -> RecordResponse {
-        try await request(config: config, path: appPath(appId: appId, path: "/collections/\(collectionId)/records"),
+        try await request(config: config, path: apiPath(appId, "/collections/\(collectionId)/records"),
                           method: "POST", json: try Self.payload(data: data, acl: acl))
     }
 
     /// Updates a record. Only the record's creator may pass `acl`.
     public func update(appId: AppId, collectionId: Int, recordId: Int, data: [String: Any], acl: [String: Any]? = nil) async throws -> RecordResponse {
-        try await request(config: config, path: appPath(appId: appId, path: "/collections/\(collectionId)/records/\(recordId)"),
+        try await request(config: config, path: apiPath(appId, "/collections/\(collectionId)/records/\(recordId)"),
                           method: "PUT", json: try Self.payload(data: data, acl: acl))
     }
 
     /// Partial update. Resolves to the same server-side handler as `update`, so only the
     /// record's creator may pass `acl`.
     public func patch(appId: AppId, collectionId: Int, recordId: Int, data: [String: Any], acl: [String: Any]? = nil) async throws -> RecordResponse {
-        try await request(config: config, path: appPath(appId: appId, path: "/collections/\(collectionId)/records/\(recordId)"),
+        try await request(config: config, path: apiPath(appId, "/collections/\(collectionId)/records/\(recordId)"),
                           method: "PATCH", json: try Self.payload(data: data, acl: acl))
     }
 
     public func delete(appId: AppId, collectionId: Int, recordId: Int) async throws {
         let opts = RequestOptions(method: "DELETE")
-        let _: EmptyResponse = try await request(config: config, path: appPath(appId: appId, path: "/collections/\(collectionId)/records/\(recordId)"), options: opts)
+        let _: EmptyResponse = try await request(config: config, path: apiPath(appId, "/collections/\(collectionId)/records/\(recordId)"), options: opts)
     }
 
     static func payload(data: [String: Any], acl: [String: Any]?) throws -> JSONValue {

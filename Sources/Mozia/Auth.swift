@@ -58,22 +58,22 @@ public struct AuthAPI: Sendable {
 
     public func signup(appId: AppId, params: SignupParams) async throws -> AuthResponse {
         let body = try JSONEncoder().encode(params)
-        return try await request(config: config, path: appPath(appId: appId, path: "/auth/signup"),
+        return try await request(config: config, path: apiPath(appId, "/auth/signup"),
             options: RequestOptions(method: "POST", body: body))
     }
 
     public func login(appId: AppId, params: LoginParams) async throws -> AuthResponse {
         let body = try JSONEncoder().encode(params)
-        return try await request(config: config, path: appPath(appId: appId, path: "/auth/login"),
+        return try await request(config: config, path: apiPath(appId, "/auth/login"),
             options: RequestOptions(method: "POST", body: body))
     }
 
     public func logout(appId: AppId, deleteInstallation: Bool = false) async throws -> LogoutResponse {
-        try await request(config: config, path: appPath(appId: appId, path: "/auth/logout"),
+        try await request(config: config, path: apiPath(appId, "/auth/logout"),
             method: "POST", json: ["delete_installation": .bool(deleteInstallation)])
     }
 
     public func me(appId: AppId) async throws -> MeResponse {
-        try await request(config: config, path: appPath(appId: appId, path: "/auth/me"))
+        try await request(config: config, path: apiPath(appId, "/auth/me"))
     }
 }
