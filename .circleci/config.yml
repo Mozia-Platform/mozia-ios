@@ -1,0 +1,137 @@
+# Mozia iOS SDK (Swift package) on CircleCI (CIRCLECI-ADOPTION-01).
+#
+# A companion to .github/workflows/ci.yml while GitHub Actions is unavailable. It is NOT a
+# qualification of the GitHub Actions macos-15 runner change (PR #3): CircleCI's macOS
+# images are CircleCI's, not GitHub's.
+#
+# macOS is expensive: m4pro.medium is 200 credits/min on the CircleCI price list (Docker
+# small is 5). The Free plan runs macOS jobs on m4pro.medium (CircleCI changelog, effective
+# 2025-11-10). So:
+# - The only automatic job is `acl-guard`: Docker small, a few seconds, no Xcode.
+# - `swift-build-test` never runs on a push. It needs run_ios_macos=true on a manually
+#   triggered pipeline AND an approval. Budget roughly 4-8 minutes = 800-1,600 credits a run.
+# No orbs, schedules or parallelism. No secrets are needed.
+
+version: 2.1
+
+parameters:
+  run_ios_macos:
+    type: boolean
+    default: false
+    description: Build and test the Swift package on macOS with Xcode 16.4 (manual + approval; ~200 credits/min).
+
+executors:
+  # Xcode 16.4 (16F6) on macOS 15.3.2, m4pro.medium/large only (CircleCI "Testing iOS
+  # applications on macOS" Xcode table, read 2026-11-14).
+  xcode164:
+    macos:
+      xcode: 16.4.0
+    resource_class: m4pro.medium
+  linux-small:
+    docker:
+      - image: cimg/base:2026.11
+    resource_class: small
+
+commands:
+  acl-guard:
+    steps:
+      # The realtime payload must not carry record ACLs: a subscriber would learn which other
+      # app users can read a record, and which fields are hidden from whom (as in ci.yml).
+      - run:
+          name: Live-query payloads do not decode an ACL
+          command: |
+            if grep -rn "acl" Sources/Mozia/Types.swift | grep -i "liveQuery\|LiveQueryRecord"; then
+              echo "the live-query record type references an ACL"; exit 1
+            fi
+            echo "ok: no ACL on the live-query record type"
+
+jobs:
+  acl-guard:
+    executor: linux-small
+    steps:
+      - checkout
+      - acl-guard
+
+  swift-build-test:
+    executor: xcode164
+    steps:
+      - checkout
+      - run:
+          name: Image setup:The image's Xcode is 16.4 (16F6)
+          command: |
+            set -euo pipefail
+            xcodebuild -version | tee /dev/stderr | grep -q '^Build version 16F6$' || { echo "expected Xcode 16.4 (16F6)"; exit 1; }
+      - run:
+          name: Record the environment
+          command: |
+            set -euo pipefail
+            mkdir -p test-results
+            {
+              echo "repository: ${CIRCLE_PROJECT_USERNAME:-}/${CIRCLE_PROJECT_REPONAME:-}"
+              echo "commit:     ${CIRCLE_SHA1:-}"
+              echo "branch:     ${CIRCLE_BRANCH:-}"
+              echo "job:        ${CIRCLE_JOB:-} #${CIRCLE_BUILD_NUM:-}"
+              echo "macos:      $(sw_vers -productVersion) ($(uname -m))"
+              echo "xcode:      $(xcodebuild -version | tr '\n' ' ')"
+              echo "swift:      $(swift --version 2>&1 | head -1)"
+            } | tee test-results/environment.txt
+      - restore_cache:
+          keys:
+            - spm-v1-xcode16.4-{{ arch }}-{{ checksum "Package.swift" }}
+      - run:
+          name: Resolve dependencies
+          command: swift package resolve
+      - run:
+          name: Build
+          command: swift build -v
+      - run:
+          name: Test (at least 13, none failed or skipped)
+          command: |
+            set -uo pipefail
+            mkdir -p test-results/swift
+            swift test --parallel --xunit-output test-results/swift/xunit.xml 2>&1 | tee test-results/swift-test.txt
+            status=${PIPESTATUS[0]}
+            [ $status -eq 0 ] || exit $status
+            python3 - \<<'PY'
+            import sys, xml.etree.ElementTree as E
+            r = E.parse('test-results/swift/xunit.xml').getroot()
+            suites = [r] if r.tag == 'testsuite' else list(r.iter('testsuite'))
+            t = sum(int(s.get('tests', 0)) for s in suites); f = sum(int(s.get('failures', 0)) for s in suites)
+            e = sum(int(s.get('errors', 0)) for s in suites); k = sum(int(s.get('skipped', 0) or 0) for s in suites)
+            print(f"tests={t} failures={f} errors={e} skipped={k}")
+            sys.exit(0 if t >= 13 and f == e == k == 0 else 1)
+            PY
+      - save_cache:
+          key: spm-v1-xcode16.4-{{ arch }}-{{ checksum "Package.swift" }}
+          paths:
+            - .build
+      - acl-guard
+      - store_test_results:
+          path: test-results/swift
+      - store_artifacts:
+          path: test-results
+          destination: swift-build-test
+
+workflows:
+  # Automatic, cheap: the ACL guard only.
+  checks:
+    when:
+      not: << pipeline.parameters.run_ios_macos >>
+    jobs:
+      - acl-guard:
+          filters:
+            branches:
+              only:
+                - main
+                - develop
+                - /^(phase-0|fix|feat|chore|ci|security|brand|docs)\/.+/
+
+  # Manual only: trigger with run_ios_macos=true, then approve the hold.
+  macos:
+    when: << pipeline.parameters.run_ios_macos >>
+    jobs:
+      - approve-macos-credits:
+          type: approval
+      - swift-build-test:
+          requires:
+            - approve-macos-credits
