@@ -31,5 +31,13 @@ let package = Package(
             path: "Tests/MoziaTests",
             swiftSettings: strictConcurrency
         ),
+        // Live tests against a running Mozia Core. Every test is skipped unless
+        // MOZIA_LIVE_URL is set; run them with `swift test --filter MoziaLiveTests`.
+        .testTarget(
+            name: "MoziaLiveTests",
+            dependencies: ["Mozia"],
+            path: "Tests/MoziaLiveTests",
+            swiftSettings: strictConcurrency
+        ),
     ]
 )
