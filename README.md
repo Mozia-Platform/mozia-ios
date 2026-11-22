@@ -13,21 +13,25 @@
 
 ---
 
-> **Availability.** **No release tag**, so Swift Package Manager cannot resolve a version.
+> **Availability.** The repository is private and has **no release tag**, so Swift Package
+> Manager cannot resolve it today. The version prepared here is **0.2.0** (unreleased).
 
-Mozia Swift SDK for iOS — a thin wrapper around the Mozia MBaaS API.
+Mozia Swift SDK for iOS and macOS — a client for the Mozia Core 1.0 app API: app-user auth,
+records, files and realtime live queries.
 
 ## Installation
 
-Once the repository is public and a version is tagged, add the package with Swift Package Manager:
+Once the repository is public and `0.2.0` is tagged, add the package with Swift Package Manager:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Mozia-Platform/mozia-ios.git", from: "<tagged version>"),
+    .package(url: "https://github.com/Mozia-Platform/mozia-ios.git", from: "0.2.0"),
 ]
 ```
 
-The repository is not public and has no tag today, so this will fail to resolve.
+Until then this will fail to resolve. To try the SDK before a release, depend on a local
+checkout instead: `.package(path: "../mozia-ios")`. The package is SwiftPM only (no CocoaPods
+podspec, no Carthage or XCFramework).
 
 ## Quick Start
 
@@ -36,7 +40,7 @@ import Mozia
 
 let mozia = Mozia(config: MoziaConfig(
     serverURL: "https://your-mozia-server.com",
-    appKey: "your-app-key"
+    appKey: "mz_client_…"            // a PUBLIC key; see "Key safety"
 ))
 
 // Auth
@@ -47,40 +51,95 @@ let auth = try await mozia.auth.login(appId: 1.asAppId, params: LoginParams(
 let client = mozia.withSession(auth.data.sessionToken)
 
 // Records
-let records = try await client.records.query(appId: 1.asAppId, collectionId: 1, params: QueryParams(
-    where: ["status": "active"],
+let page = try await client.records.query(appId: 1.asAppId, collectionId: 1, params: QueryParams(
+    where: ["status": "active", "price": ["$gt": 100]],
+    order: "-createdAt",
     limit: 10,
     includeTotal: false
 ))
-try await client.records.create(appId: 1.asAppId, collectionId: 1, data: ["title": "Hello"])
-try await client.records.patch(appId: 1.asAppId, collectionId: 1, recordId: 1, data: ["status": "archived"])
+let created = try await client.records.create(appId: 1.asAppId, collectionId: 1, data: ["title": "Hello"])
+var data: [String: Any] = created.data.data       // a record's data can be written back as read
+data["status"] = "archived"
+try await client.records.update(appId: 1.asAppId, collectionId: 1, recordId: created.data.id, data: data)
 
 // Files
-try await client.files.upload(appId: 1.asAppId, data: fileData, filename: "photo.jpg")
-let downloaded = try await client.files.download(appId: 1.asAppId, fileId: fileId)
+let file = try await client.files.upload(appId: 1.asAppId, data: jpegData, filename: "photo.jpg")
+// mimeType defaults to the extension's type (image/jpeg here); pass mimeType: to override.
+let bytes = try await client.files.download(appId: 1.asAppId, fileId: file.data.id)
+```
 
-// Push
-try await client.push.send(appId: 1.asAppId, payload: PushPayload(title: "Hi", body: "Hello!"))
-try await client.push.register(appId: 1.asAppId, deviceToken: "fcm-token", deviceType: "ios")
+### Realtime (live queries)
 
-// Cloud Functions
-try await client.functions.invoke(appId: 1.asAppId, name: "myFunction", params: ["foo": "bar"])
+Realtime runs over Laravel Reverb (Pusher protocol 7). Ask your server operator for the
+Reverb key, host, port and whether it uses TLS. There are no defaults: without them a
+subscription fails on the device with `REALTIME_NOT_CONFIGURED`.
 
-// LiveQuery (realtime — REST subscribe/unsubscribe)
-let unsubscribe = try await mozia.livequerySubscribe(
+```swift
+let mozia = Mozia(config: MoziaConfig(
+    serverURL: "https://api.example.com",
+    appKey: "mz_client_…",
+    realtime: RealtimeOptions(key: "your-reverb-app-key", host: "ws.example.com", port: 443, tls: true)
+))
+let client = mozia.withSession(sessionToken)
+
+let unsubscribe = try await client.livequerySubscribe(
     appId: 1.asAppId,
     collection: "posts",
-    query: ["where": ["status": "published"], "order": "-createdAt"]
+    query: ["where": ["status": "published"], "order": "-createdAt"],
+    callbacks: LiveQueryCallbacks(
+        onEnter: { record in print("created", record.id) },
+        onUpdate: { record in print("updated", record.id) },
+        onLeave: { record in print("deleted or no longer matching", record.id) },
+        onError: { error in print(error.code ?? "", error.message) },
+        onReady: { print("joined") }
+    )
 )
-// later: try await unsubscribe()
+// later:
+try await unsubscribe()
 ```
+
+`livequerySubscribe` returns once the channel is joined. While it runs, the subscription
+answers server pings, renews itself with Core every 60 s, and reconnects with backoff (up to
+30 s) after a disconnect, re-subscribing on the new connection. Callbacks run on the
+subscription's own executor, one at a time; hop to the main actor before touching UI.
+Delivery is best effort and at most once: events published while the socket is down are not
+replayed. Always call the returned closure when you are done.
+
+Realtime errors (thrown by `livequerySubscribe`, or passed to `onError` later):
+
+| Code | Meaning |
+|---|---|
+| `REALTIME_NOT_CONFIGURED` | No explicit Reverb key/host/port/TLS. Nothing was sent. |
+| `REALTIME_UNAVAILABLE` (503) | The server has no broadcast transport configured. |
+| `REALTIME_TRANSPORT_UNAVAILABLE` | The WebSocket cannot be reached or dropped. Reported once per outage; the subscription keeps retrying. |
+| `NOT_FOUND` / `FORBIDDEN` / `UNAUTHENTICATED` | The collection does not exist or is not readable, or the channel or session was refused. Permanent. |
+| `REALTIME_PROTOCOL_ERROR` | A `pusher:error` from the WebSocket server. |
+
+### Errors
+
+Every failure is a `MoziaError` with `status` (HTTP status, or `0` when raised on the device),
+`code` (Core's code such as `VALIDATION_ERROR`, `FORBIDDEN`, `RATE_LIMIT`, or an SDK code),
+`message`, `errors` (field validation messages) and `retryAfter` (seconds, on 429). SDK codes:
+`INVALID_JSON_VALUE` (a payload value JSON cannot carry, e.g. a `Date`; nothing is sent),
+`PAYLOAD_TOO_LARGE` (upload over 50 MiB; nothing is sent), `NETWORK_ERROR`,
+`INVALID_RESPONSE`, `CLIENT_UNSUPPORTED`, and the realtime codes above. Cancelling the calling
+task cancels the request and throws `CancellationError`.
+
+## Push notifications and Cloud Functions
+
+Not available from a client app. Mozia Core 1.0 serves push sending, device installations and
+Cloud Functions only to a server (REST API) key or a dashboard session, and a client must never
+hold a server key. `push.send`, `push.register` and `functions.invoke` remain for source
+compatibility, are deprecated, and throw `MoziaError` code `CLIENT_UNSUPPORTED` (status 0)
+without sending any request. Call those endpoints from your own server.
 
 ## Key safety
 
 `appKey` in a client application must be a **public** key type — `javascript_key`,
 `client_key` or `dotnet_key`. Never ship a secret key (`rest_api_key`, `master_key`,
 `webhook_key`, `file_key`): a key compiled into an app or served in a bundle can be read
-from it, and secret keys carry write access to every record in the app.
+from it, and secret keys carry write access to every record in the app. This SDK only ever
+sends `X-Mozia-App-Key` and the app-user `X-Mozia-Session-Token`.
 
 A public key authorizes analytics and payment intents, and reads plus realtime subscriptions
 **only on collections that have been opened to public keys**. It can also list the collections it
@@ -90,7 +149,9 @@ does not exist.
 
 **Record writes and file uploads require an app-user session token** — sign the user in, then use
 the session client — and those collections need `app_user_permissions` too. The server applies the
-record ACL on top of both.
+record ACL on top of both. Without an `acl`, a record an app user creates is owner-only;
+`record.isOwner` tells the client whether it created a record (only the creator may change the
+ACL), and `record.acl` is returned only to the creator.
 
 Grant access with `mozia collections permissions --app <id> --collection <id> --public-read`
 (or `--app-user create,read`), or a `PUT /api/apps/{app}/collections/{id}` using a server-side key.
@@ -98,19 +159,39 @@ Grant access with `mozia collections permissions --app <id> --collection <id> --
 ## API
 
 - **Auth**: `signup`, `login`, `logout`, `me`, `withSession`
-- **Records**: `query`, `get`, `create`, `update`, `patch`, `delete`
-- **Files**: `list`, `upload`, `download`, `getUrl` (deprecated), `delete`
+- **Records**: `query` (`where`, `filters`, `order`, `limit`, `skip`, `cursor`, `cursorDirection`,
+  `includeTotal`), `get`, `create`, `update`, `patch`, `delete`. Query values are percent-encoded
+  with the RFC 3986 unreserved set, so `&`, `+`, `=`, `#`, `%` and non-ASCII text arrive exactly.
+- **Files**: `list`, `upload(data:filename:mimeType:)`, `download`, `getUrl` (deprecated), `delete`.
+  Mobile file operations require an authenticated app-user client created with `withSession(...)`.
+  Public client keys alone cannot list or access files.
+- **LiveQuery**: `livequerySubscribe` (see above), or `subscribe(config: LiveQueryConfig, …)`
+- **Push**, **Functions**: deprecated, refused on the device (see above)
 
-Mobile file operations require an authenticated app-user client created with `withSession(...)`. Public client keys alone cannot list or access files. Trusted server-side keys retain capability-scoped app-wide access.
-- **Push**: `send`, `register`
-- **Functions**: `invoke`
-- **LiveQuery**: `livequerySubscribe` (REST registration returns an opaque private channel; WebSocket events require a separately tested implementation)
+`Mozia`, `MoziaConfig`, the API structs, `MoziaRecord`, `AnyCodable` and `JSONValue` are
+`Sendable`; share one client freely across tasks.
 
 ## Requirements
 
-- iOS 15+ / macOS 12+
-- Swift 5.9+
+- iOS 15+ / macOS 12+ (the package declares these deployment targets)
+- `swift-tools-version: 5.9`. Verified locally with Xcode 26.0.1 (Swift 6.2), including Swift 6
+  language mode; CI is configured for Xcode 16.4.
+
+## Development
+
+```sh
+swift build
+swift test --skip MoziaLiveTests          # unit tests (URLProtocol stub, fake WebSocket)
+scripts/check-livequery-acl.sh --self-test && scripts/check-livequery-acl.sh
+```
+
+The live suite runs against a disposable Mozia Core 1.0 (it registers a developer and creates
+apps): set `MOZIA_LIVE_URL`, `MOZIA_LIVE_REVERB_KEY`, `MOZIA_LIVE_REVERB_PORT` (and optionally
+`MOZIA_LIVE_REVERB_STOP` / `MOZIA_LIVE_REVERB_START` for the reconnect test), then
+`swift test --filter MoziaLiveTests`. See `Tests/MoziaLiveTests/LiveSupport.swift`.
+
+`Examples/MoziaSmoke` is a minimal iOS app that depends on this package by local path.
 
 ## License
 
-Apache 2.0
+Apache-2.0 © 2026 Mokhlas Hussein. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
