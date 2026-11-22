@@ -1,0 +1,33 @@
+# Minimal iOS consumer of the Mozia package by LOCAL PATH (the package is not resolvable by
+# tag yet). Regenerate the project with `xcodegen generate` after editing this file.
+name: MoziaSmoke
+options:
+  bundleIdPrefix: io.mozia.examples
+  deploymentTarget:
+    iOS: "15.0"
+packages:
+  Mozia:
+    path: ../..
+targets:
+  MoziaSmoke:
+    type: application
+    platform: iOS
+    sources: [MoziaSmoke]
+    dependencies:
+      - package: Mozia
+    settings:
+      base:
+        SWIFT_VERSION: "6.0"
+        SWIFT_STRICT_CONCURRENCY: complete
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_UILaunchScreen_Generation: YES
+        INFOPLIST_KEY_UIApplicationSceneManifest_Generation: YES
+        PRODUCT_BUNDLE_IDENTIFIER: io.mozia.examples.MoziaSmoke
+        MARKETING_VERSION: "0.2.0"
+        CURRENT_PROJECT_VERSION: "1"
+        CODE_SIGNING_ALLOWED: NO
+    info:
+      path: MoziaSmoke/Info.plist
+      properties:
+        NSAppTransportSecurity:
+          NSAllowsLocalNetworking: true

@@ -4,3 +4,5 @@
 *.xcodeproj
 *.xcworkspace
 xcuserdata/
+# The example app is a checked-in XcodeGen project (Examples/MoziaSmoke/project.yml).
+!Examples/MoziaSmoke/MoziaSmoke.xcodeproj
