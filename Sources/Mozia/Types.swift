@@ -1,7 +1,7 @@
 import Foundation
 
 /// App identifier (numeric ID or slug).
-public enum AppId: CustomStringConvertible {
+public enum AppId: CustomStringConvertible, Sendable, Hashable {
     case int(Int)
     case string(String)
 
@@ -28,7 +28,7 @@ public struct PaginatedResponse<T: Decodable>: Decodable {
     public let data: [T]
     public let meta: PaginationMeta?
 
-    public struct PaginationMeta: Decodable {
+    public struct PaginationMeta: Decodable, Sendable {
         public let total: Int?
         public let limit: Int?
         public let skip: Int?
@@ -45,14 +45,25 @@ public struct PaginatedResponse<T: Decodable>: Decodable {
 
 /// Query parameters for record listing.
 /// Aligns with JS/Android: use `where` (matches API query param).
+///
+/// Every value is percent-encoded with the RFC 3986 unreserved set only, so `&`, `=`, `+`,
+/// `#`, `%`, spaces and non-ASCII text reach the server exactly as given.
 public struct QueryParams {
-    /// Parse-style where clause, e.g. ["status": "active"] or ["price": ["$gt": 100]]
+    /// Parse-style where clause, e.g. ["status": "active"] or ["price": ["$gt": 100]].
+    /// Sent as compact JSON with sorted keys. A value JSON cannot carry throws
+    /// `INVALID_JSON_VALUE` before any request is made.
     public var `where`: [String: Any]?
+    /// Simple equality filters, sent as `filter[field]=value` (Core treats them as `$eq`).
+    public var filters: [String: String]?
+    /// Sort order, e.g. `"-createdAt"` or `"title,-updatedAt"`.
     public var order: String?
     public var limit: Int?
     public var skip: Int?
+    /// Opaque keyset cursor from `meta.next_cursor` / `meta.prev_cursor`, sent unchanged.
     public var cursor: String?
+    /// `"after"` (default on the server) or `"before"`.
     public var cursorDirection: String?
+    /// `false` skips the server's count query (`meta.total` is then absent).
     public var includeTotal: Bool?
 
     public init(
@@ -62,9 +73,11 @@ public struct QueryParams {
         skip: Int? = nil,
         cursor: String? = nil,
         cursorDirection: String? = nil,
-        includeTotal: Bool? = nil
+        includeTotal: Bool? = nil,
+        filters: [String: String]? = nil
     ) {
         self.`where` = `where`
+        self.filters = filters
         self.order = order
         self.limit = limit
         self.skip = skip
@@ -72,15 +85,44 @@ public struct QueryParams {
         self.cursorDirection = cursorDirection
         self.includeTotal = includeTotal
     }
+
+    /// The query items in a fixed order: where, filter[...] (by field name), order, limit,
+    /// skip, cursor, cursorDirection, includeTotal.
+    func queryItems() throws -> [(String, String)] {
+        var items: [(String, String)] = []
+        if let w = self.`where` {
+            items.append(("where", try jsonObject(w, path: "where").encodedString()))
+        }
+        for (field, value) in (filters ?? [:]).sorted(by: { $0.key < $1.key }) {
+            items.append(("filter[\(field)]", value))
+        }
+        if let order { items.append(("order", order)) }
+        if let limit { items.append(("limit", String(limit))) }
+        if let skip { items.append(("skip", String(skip))) }
+        if let cursor { items.append(("cursor", cursor)) }
+        if let cursorDirection { items.append(("cursorDirection", cursorDirection)) }
+        if let includeTotal { items.append(("includeTotal", includeTotal ? "true" : "false")) }
+        return items
+    }
 }
 
 /// Record from the API.
-public struct MoziaRecord: Decodable {
+public struct MoziaRecord: Decodable, Sendable {
     public let id: Int
     public let collectionId: Int
     public let data: [String: AnyCodable]
     public let createdAt: String
     public let updatedAt: String
+    /// The app the record belongs to. Absent from realtime events.
+    public let appId: Int?
+    /// The record ACL. Core returns it only to principals entitled to see it: the record's
+    /// creator, and server-side or dashboard principals.
+    public let acl: [String: AnyCodable]?
+    /// Whether the signed-in app user created this record (only the creator may change
+    /// the ACL). Present only on responses to an app-user session.
+    public let isOwner: Bool?
+    /// The creating app user's id; returned alongside `acl` to the same principals.
+    public let createdBy: Int?
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -88,63 +130,51 @@ public struct MoziaRecord: Decodable {
         case data
         case createdAt = "created_at"
         case updatedAt = "updated_at"
+        case appId = "app_id"
+        case acl
+        case isOwner = "is_owner"
+        case createdBy = "created_by"
     }
-}
 
-/// Type-erased Codable for dynamic JSON.
-public struct AnyCodable: Codable {
-    public let value: Any
-
-    public init(_ value: Any) {
-        self.value = value
+    public init(
+        id: Int,
+        collectionId: Int,
+        data: [String: AnyCodable],
+        createdAt: String,
+        updatedAt: String,
+        appId: Int? = nil,
+        acl: [String: AnyCodable]? = nil,
+        isOwner: Bool? = nil,
+        createdBy: Int? = nil
+    ) {
+        self.id = id
+        self.collectionId = collectionId
+        self.data = data
+        self.createdAt = createdAt
+        self.updatedAt = updatedAt
+        self.appId = appId
+        self.acl = acl
+        self.isOwner = isOwner
+        self.createdBy = createdBy
     }
 
     public init(from decoder: Decoder) throws {
-        let container = try decoder.singleValueContainer()
-        if container.decodeNil() {
-            value = NSNull()
-        } else if let bool = try? container.decode(Bool.self) {
-            value = bool
-        } else if let int = try? container.decode(Int.self) {
-            value = int
-        } else if let double = try? container.decode(Double.self) {
-            value = double
-        } else if let string = try? container.decode(String.self) {
-            value = string
-        } else if let array = try? container.decode([AnyCodable].self) {
-            value = array.map { $0.value }
-        } else if let dict = try? container.decode([String: AnyCodable].self) {
-            value = dict.mapValues { $0.value }
-        } else {
-            throw DecodingError.dataCorruptedError(in: container, debugDescription: "AnyCodable cannot decode")
-        }
-    }
-
-    public func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch value {
-        case is NSNull:
-            try container.encodeNil()
-        case let bool as Bool:
-            try container.encode(bool)
-        case let int as Int:
-            try container.encode(int)
-        case let double as Double:
-            try container.encode(double)
-        case let string as String:
-            try container.encode(string)
-        case let array as [Any]:
-            try container.encode(array.map { AnyCodable($0) })
-        case let dict as [String: Any]:
-            try container.encode(dict.mapValues { AnyCodable($0) })
-        default:
-            try container.encodeNil()
-        }
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        id = try c.decode(Int.self, forKey: .id)
+        collectionId = try c.decode(Int.self, forKey: .collectionId)
+        // Core sends `[]` for an empty PHP array; treat it as an empty object.
+        data = ((try? c.decodeIfPresent([String: AnyCodable].self, forKey: .data)) ?? nil) ?? [:]
+        createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt) ?? ""
+        updatedAt = try c.decodeIfPresent(String.self, forKey: .updatedAt) ?? ""
+        appId = try c.decodeIfPresent(Int.self, forKey: .appId)
+        acl = (try? c.decodeIfPresent([String: AnyCodable].self, forKey: .acl)) ?? nil
+        isOwner = try c.decodeIfPresent(Bool.self, forKey: .isOwner)
+        createdBy = try c.decodeIfPresent(Int.self, forKey: .createdBy)
     }
 }
 
 /// File from the API.
-public struct File: Decodable {
+public struct File: Decodable, Sendable {
     public let id: Int
     public let appId: Int
     public let filename: String
@@ -164,7 +194,7 @@ public struct File: Decodable {
 
 /// Optional device metadata recorded against the session and used to create or update
 /// a push installation. Only these three fields are accepted by the server.
-public struct DeviceInfo: Encodable {
+public struct DeviceInfo: Encodable, Sendable {
     public var deviceName: String?
     public var os: String?
     public var browser: String?
@@ -187,7 +217,7 @@ public struct DeviceInfo: Encodable {
 /// Everything but `deviceInfo` is required, and `passwordConfirmation` is not a
 /// formality: the server validates `password` with `confirmed`, so a signup without it
 /// is rejected with 422 rather than quietly accepted.
-public struct SignupParams: Encodable {
+public struct SignupParams: Encodable, Sendable {
     public var name: String
     public var email: String
     public var password: String
@@ -220,7 +250,7 @@ public struct SignupParams: Encodable {
 }
 
 /// Auth login payload.
-public struct LoginParams: Encodable {
+public struct LoginParams: Encodable, Sendable {
     public var email: String
     public var password: String
     public var deviceInfo: DeviceInfo?
@@ -238,8 +268,8 @@ public struct LoginParams: Encodable {
     }
 }
 
-/// Push notification payload.
-public struct PushPayload: Encodable {
+/// Push notification payload. Kept for source compatibility; `PushAPI.send` is refused on the device.
+public struct PushPayload: Encodable, Sendable {
     public var title: String
     public var body: String
     public var data: [String: AnyCodable]?
@@ -252,8 +282,8 @@ public struct PushPayload: Encodable {
     }
 }
 
-/// Installation (push registration).
-public struct Installation: Decodable {
+/// Installation (push registration). Kept for source compatibility; `PushAPI.register` is refused on the device.
+public struct Installation: Decodable, Sendable {
     public let id: Int
     public let appId: Int
     public let platform: String
@@ -269,3 +299,5 @@ public struct Installation: Decodable {
         case createdAt = "created_at"
     }
 }
+
+extension PaginatedResponse: Sendable where T: Sendable {}
