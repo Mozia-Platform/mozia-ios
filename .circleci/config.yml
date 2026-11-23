@@ -12,13 +12,17 @@
 #   triggered pipeline AND an approval. One paid run qualifies everything: macOS unit tests
 #   (swift test), an iOS Simulator build of the package, the unit tests on the iOS 17.5 and
 #   iOS 18.5 Simulators (the package's minimum is iOS 17; the job fails if the image lacks
-#   either runtime), and a build of the example app.
+#   either runtime), a build of the example app, and (ios_live, default true) the live suite
+#   against a disposable Mozia Core 1.0.0.
 # No SwiftPM cache: the package has no dependencies, so a cache would only upload build
 #   products, which costs more macOS minutes than it saves.
-# The live suite (Tests/MoziaLiveTests) needs a running Mozia Core and is skipped here
-# (`--skip MoziaLiveTests`, `-skip-testing:MoziaLiveTests`); it is run locally against a
-# disposable server.
-# No orbs, schedules or parallelism. No secrets are needed.
+# The live suite (Tests/MoziaLiveTests) needs a running Core. macOS executors cannot run
+# Docker, so scripts/ci-live-core.sh installs PHP 8.4 and PostgreSQL 16 from Homebrew bottles
+# in a background step while the unit tests run, clones private mozia-core at core_sha with
+# the read-only deploy key from the restricted context `mozia-core-read`, and serves Core,
+# Reverb and a realtime queue worker on 127.0.0.1 inside the job. The context is attached
+# only to this approval-gated job.
+# No orbs, schedules or parallelism.
 
 version: 2.1
 
@@ -27,6 +31,14 @@ parameters:
     type: boolean
     default: false
     description: Build and test the Swift package on macOS with Xcode 16.4 (manual + approval; ~200 credits/min).
+  ios_live:
+    type: boolean
+    default: true
+    description: In the same macOS job, run the live suite against a disposable Mozia Core (needs the mozia-core-read context).
+  core_sha:
+    type: string
+    default: 3fd73f4da3985c2c58a77a368c12f2d37638c1ef
+    description: Mozia Core commit for the live suite (Core main, the 1.0.0 candidate).
 
 executors:
   # Xcode 16.4 (16F6) on macOS 15.3.2, m4pro.medium/large only (CircleCI "Testing iOS
@@ -88,6 +100,15 @@ jobs:
 
   swift-build-test:
     executor: xcode164
+    parameters:
+      live:
+        type: boolean
+        default: false
+    environment:
+      CORE_DIR: /Users/distiller/mozia-core
+      CORE_SHA: << pipeline.parameters.core_sha >>
+      LIVE_DIR: test-results/live
+      LIVE_STATE: /Users/distiller/mozia-live-state
     steps:
       - checkout
       - run:
@@ -99,6 +120,19 @@ jobs:
             version=$(xcodebuild -version)
             printf '%s\n' "$version"
             grep -qx 'Build version 16F6' \<<<"$version" || { echo "expected Xcode 16.4 (16F6)"; exit 1; }
+      - when:
+          condition: << parameters.live >>
+          steps:
+            # Runs alongside the build and unit tests below; the live step waits for it.
+            # The deploy key is never printed and is deleted right after the clone.
+            - run:
+                name: Live Core 1.0.0 setup in the background (Homebrew PHP 8.4 + PostgreSQL 16, clone, migrate)
+                background: true
+                no_output_timeout: 25m
+                command: |
+                  set -uo pipefail
+                  mkdir -p "$LIVE_DIR"
+                  scripts/ci-live-core.sh setup 2>&1 | tee "$LIVE_DIR/core-setup.log"
       - run:
           name: Record the environment
           command: |
@@ -180,6 +214,54 @@ jobs:
               || { echo "the example app does not deploy to iOS 17.0"; status=1; }
             exit $status
       - acl-guard
+      - when:
+          condition: << parameters.live >>
+          steps:
+            - run:
+                name: Live Core 1.0.0 is ready (waits for the background setup)
+                when: always
+                no_output_timeout: 25m
+                command: scripts/ci-live-core.sh wait
+            # Core with Reverb and a realtime worker: 11 live tests must pass; test10 (503
+            # with no transport) is skipped by design and runs in the next step.
+            - run:
+                name: Live suite against Core 1.0.0 + PostgreSQL 16 + Reverb (macOS host)
+                when: always
+                no_output_timeout: 15m
+                command: |
+                  set -uo pipefail
+                  [ -f "$LIVE_STATE/core-ready" ] || { echo "Core setup did not finish: not run (not a pass)"; exit 1; }
+                  export PATH="$(brew --prefix)/opt/php@8.4/bin:$PATH"
+                  scripts/ci-live-core.sh start realtime || exit 1
+                  env $(scripts/ci-live-core.sh env realtime) \
+                    MOZIA_LIVE_REVERB_STOP="pkill -f 'artisan reverb:start --host=127.0.0.1 --port=18092'; sleep 1" \
+                    MOZIA_LIVE_REVERB_START="cd '$CORE_DIR' && (nohup php artisan reverb:start --host=127.0.0.1 --port=18092 >> '$PWD/$LIVE_DIR/reverb.log' 2>&1 &); sleep 3" \
+                    swift test --filter MoziaLiveTests > "$LIVE_DIR/swift-test-live-realtime.txt" 2>&1
+                  status=$?
+                  grep -E "^Test Case|error:|Executed" "$LIVE_DIR/swift-test-live-realtime.txt" | tail -n 60
+                  python3 scripts/ci-live-check.py "$LIVE_DIR/swift-test-live-realtime.txt" realtime
+                  check=$?
+                  [ $status -eq 0 ] && exit $check || exit $status
+            - run:
+                name: Live 503 case against Core 1.0.0 with BROADCAST_CONNECTION=null (macOS host)
+                when: always
+                no_output_timeout: 15m
+                command: |
+                  set -uo pipefail
+                  [ -f "$LIVE_STATE/core-ready" ] || { echo "Core setup did not finish: not run (not a pass)"; exit 1; }
+                  scripts/ci-live-core.sh start unavailable || exit 1
+                  env $(scripts/ci-live-core.sh env unavailable) \
+                    swift test --filter MoziaLiveTests > "$LIVE_DIR/swift-test-live-unavailable.txt" 2>&1
+                  status=$?
+                  grep -E "^Test Case|error:|Executed" "$LIVE_DIR/swift-test-live-unavailable.txt" | tail -n 30
+                  python3 scripts/ci-live-check.py "$LIVE_DIR/swift-test-live-unavailable.txt" unavailable
+                  check=$?
+                  scripts/ci-live-core.sh stop
+                  [ $status -eq 0 ] && exit $check || exit $status
+            - run:
+                name: Live server logs (secrets redacted)
+                when: always
+                command: scripts/ci-live-core.sh logs || true
       - store_test_results:
           path: test-results/swift
       - store_artifacts:
@@ -207,5 +289,9 @@ workflows:
       - approve-macos-credits:
           type: approval
       - swift-build-test:
+          live: << pipeline.parameters.ios_live >>
+          # Restricted context: the read-only mozia-core deploy key, used only by the live
+          # steps of this approval-gated job.
+          context: mozia-core-read
           requires:
             - approve-macos-credits
