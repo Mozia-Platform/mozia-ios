@@ -173,9 +173,11 @@ Grant access with `mozia collections permissions --app <id> --collection <id> --
 
 ## Requirements
 
-- iOS 15+ / macOS 12+ (the package declares these deployment targets)
-- `swift-tools-version: 5.9`. Verified locally with Xcode 26.0.1 (Swift 6.2), including Swift 6
-  language mode; CI is configured for Xcode 16.4.
+- iOS 17+ / macOS 12+ (the package declares these deployment targets). iOS 15 and 16 are not
+  supported.
+- `swift-tools-version: 5.9`. CircleCI builds and tests with Xcode 16.4 (Swift 6.1): the unit
+  tests on macOS and in the iOS 17.5 and iOS 18.5 Simulators. Also verified locally with Xcode
+  26.0.1 (Swift 6.2), including Swift 6 language mode. Not verified on a physical device.
 
 ## Development
 

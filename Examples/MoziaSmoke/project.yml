@@ -4,7 +4,7 @@ name: MoziaSmoke
 options:
   bundleIdPrefix: io.mozia.examples
   deploymentTarget:
-    iOS: "15.0"
+    iOS: "17.0"
 packages:
   Mozia:
     path: ../..

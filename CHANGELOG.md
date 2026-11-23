@@ -8,6 +8,9 @@ All notable changes to the Mozia iOS SDK are documented here. Pre-1.0, a breakin
 
 ### Breaking
 
+- **The minimum iOS version is now iOS 17** (was iOS 15). `Package.swift` declares `.iOS(.v17)`;
+  macOS stays at 12. Apps that still deploy to iOS 15 or 16 cannot resolve this version. CI runs
+  the unit tests in the iOS 17.5 and iOS 18.5 Simulators.
 - **Signup now sends the payload the server actually validates.** `SignupParams` changes from
   `(email?, username?, password, data?)` to `(name, email, password, passwordConfirmation,
   deviceInfo?)`. The old shape was rejected with 422 on every call. `LoginParams` becomes

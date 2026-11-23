@@ -8,7 +8,7 @@ let strictConcurrency: [SwiftSetting] = [.enableExperimentalFeature("StrictConcu
 let package = Package(
     name: "Mozia",
     platforms: [
-        .iOS(.v15),
+        .iOS(.v17),
         .macOS(.v12),
     ],
     products: [
