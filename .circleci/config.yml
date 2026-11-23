@@ -9,16 +9,15 @@
 # 2025-11-10). So:
 # - The only automatic job is `acl-guard`: Docker small, a few seconds, no Xcode.
 # - `swift-build-test` never runs on a push. It needs run_ios_macos=true on a manually
-#   triggered pipeline AND an approval. Budget roughly 8-12 minutes = 1,600-2,400 credits a
-#   run: macOS unit tests (swift test), an iOS Simulator build of the package, the unit
-#   tests on the newest iOS Simulator (xcodebuild test) and on an iOS <= 16 Simulator when
-#   the image has one, the simulator runtimes on record, and a build of the example app.
+#   triggered pipeline AND an approval. One paid run qualifies everything: macOS unit tests
+#   (swift test), an iOS Simulator build of the package, the unit tests on the iOS 17.5 and
+#   iOS 18.5 Simulators (the package's minimum is iOS 17; the job fails if the image lacks
+#   either runtime), and a build of the example app.
 # No SwiftPM cache: the package has no dependencies, so a cache would only upload build
 #   products, which costs more macOS minutes than it saves.
 # The live suite (Tests/MoziaLiveTests) needs a running Mozia Core and is skipped here
 # (`--skip MoziaLiveTests`, `-skip-testing:MoziaLiveTests`); it is run locally against a
-# disposable server. A Core in CI needs a read credential for the private mozia-core repo,
-# which this project does not have.
+# disposable server.
 # No orbs, schedules or parallelism. No secrets are needed.
 
 version: 2.1
@@ -42,6 +41,31 @@ executors:
     resource_class: small
 
 commands:
+  # `xcodebuild test` of the package's unit tests on one iOS Simulator picked by
+  # scripts/ci-ios-simulators.py select (live suite excluded): at least 76 passed, none failed
+  # or skipped.
+  ios-sim-unit-tests:
+    parameters:
+      ios:
+        type: string
+    steps:
+      - run:
+          name: Unit tests on the iOS << parameters.ios >> Simulator (xcodebuild test; live suite excluded)
+          when: always
+          command: |
+            set -uo pipefail
+            v=<< parameters.ios >>
+            [ -f build/sim/ios-$v ] || { echo "no iOS $v simulator was selected: not run (FAIL)"; exit 1; }
+            xcodebuild test -scheme Mozia -destination "id=$(cat build/sim/ios-$v)" -skip-testing:MoziaLiveTests \
+              -derivedDataPath build/ios-test -resultBundlePath build/ios-sim-$v.xcresult \
+              CODE_SIGNING_ALLOWED=NO > test-results/xcodebuild-test-ios-sim-$v.txt 2>&1
+            status=$?
+            tail -n $([ $status -eq 0 ] && echo 8 || echo 120) test-results/xcodebuild-test-ios-sim-$v.txt
+            python3 scripts/ci-ios-simulators.py summary build/ios-sim-$v.xcresult \
+              test-results/xcodebuild-test-ios-sim-$v.txt 76 | tee test-results/ios-sim-$v-summary.txt
+            summary=${PIPESTATUS[0]}
+            [ $status -eq 0 ] && exit $summary || exit $status
+
   acl-guard:
     steps:
       # The realtime payload must not carry record ACLs: a subscriber would learn which other
@@ -93,15 +117,15 @@ jobs:
               echo "sdks:"
               xcodebuild -showsdks
             } | tee test-results/environment.txt
-      # Answers the iOS 15 deployment-target question with evidence: the runtimes this image
-      # has, a verdict line, and the simulators the test steps use (never downloads a
-      # runtime). The newest iOS simulator is booted now so it is ready for its tests.
+      # The package's minimum is iOS 17. The unit tests run on the image's iOS 17.5 and iOS
+      # 18.5 runtimes; the step fails if either is missing (never downloads a runtime). Both
+      # simulators are booted now so they are ready for their tests.
       - run:
-          name: iOS Simulator runtimes on this image (iOS 15 deployment target)
+          name: iOS 17.5 and iOS 18.5 Simulators (both required)
           command: |
             set -euo pipefail
-            python3 scripts/ci-ios-simulators.py select test-results/simulators build/sim
-            xcrun simctl boot "$(cat build/sim/latest)" || true
+            python3 scripts/ci-ios-simulators.py select test-results/simulators build/sim 17.5 18.5
+            for v in 17.5 18.5; do xcrun simctl boot "$(cat build/sim/ios-$v)" || true; done
       - run:
           name: Resolve dependencies
           command: swift package resolve
@@ -109,7 +133,7 @@ jobs:
           name: Build
           command: swift build -v
       - run:
-          name: Test (at least 74 unit tests, none failed or skipped; live suite excluded)
+          name: Test on macOS (at least 76 unit tests, none failed or skipped; live suite excluded)
           command: |
             set -uo pipefail
             mkdir -p test-results/swift
@@ -123,7 +147,7 @@ jobs:
             t = sum(int(s.get('tests', 0)) for s in suites); f = sum(int(s.get('failures', 0)) for s in suites)
             e = sum(int(s.get('errors', 0)) for s in suites); k = sum(int(s.get('skipped', 0) or 0) for s in suites)
             print(f"tests={t} failures={f} errors={e} skipped={k}")
-            sys.exit(0 if t >= 74 and f == e == k == 0 else 1)
+            sys.exit(0 if t >= 76 and f == e == k == 0 else 1)
             PY
       # The remaining checks are independent of each other, so each runs even when an earlier
       # one failed: one paid macOS run reports every failure. The job still fails.
@@ -137,44 +161,13 @@ jobs:
             status=$?
             tail -n $([ $status -eq 0 ] && echo 5 || echo 80) test-results/xcodebuild-ios-sim.txt
             exit $status
-      - run:
-          name: Unit tests on the newest iOS Simulator (xcodebuild test; live suite excluded)
-          when: always
-          command: |
-            set -uo pipefail
-            id=$(cat build/sim/latest)
-            xcodebuild test -scheme Mozia -destination "id=$id" -skip-testing:MoziaLiveTests \
-              -derivedDataPath build/ios-test -resultBundlePath build/ios-sim-latest.xcresult \
-              CODE_SIGNING_ALLOWED=NO > test-results/xcodebuild-test-ios-sim-latest.txt 2>&1
-            status=$?
-            tail -n $([ $status -eq 0 ] && echo 8 || echo 120) test-results/xcodebuild-test-ios-sim-latest.txt
-            python3 scripts/ci-ios-simulators.py summary build/ios-sim-latest.xcresult \
-              test-results/xcodebuild-test-ios-sim-latest.txt 74 | tee test-results/ios-sim-latest-summary.txt
-            summary=${PIPESTATUS[0]}
-            [ $status -eq 0 ] && exit $summary || exit $status
-      - run:
-          name: Unit tests on an iOS 16-or-older Simulator, when the image has one
-          when: always
-          command: |
-            set -uo pipefail
-            if [ ! -f build/sim/legacy ]; then
-              cat test-results/simulators/ios-runtime-verdict.txt
-              echo "No iOS <= 16 simulator runtime on this image: nothing to run (not a pass)."
-              exit 0
-            fi
-            id=$(cat build/sim/legacy)
-            xcodebuild test -scheme Mozia -destination "id=$id" -skip-testing:MoziaLiveTests \
-              -derivedDataPath build/ios-test -resultBundlePath build/ios-sim-legacy.xcresult \
-              CODE_SIGNING_ALLOWED=NO > test-results/xcodebuild-test-ios-sim-legacy.txt 2>&1
-            status=$?
-            tail -n $([ $status -eq 0 ] && echo 8 || echo 120) test-results/xcodebuild-test-ios-sim-legacy.txt
-            python3 scripts/ci-ios-simulators.py summary build/ios-sim-legacy.xcresult \
-              test-results/xcodebuild-test-ios-sim-legacy.txt 74 | tee test-results/ios-sim-legacy-summary.txt
-            summary=${PIPESTATUS[0]}
-            [ $status -eq 0 ] && exit $summary || exit $status
+      - ios-sim-unit-tests:
+          ios: "17.5"
+      - ios-sim-unit-tests:
+          ios: "18.5"
       # The example app is a checked-in XcodeGen project, so XcodeGen is not needed here.
       - run:
-          name: Build the example app (Examples/MoziaSmoke) for the iOS Simulator
+          name: Build the example app (Examples/MoziaSmoke, iOS 17 target) for the iOS Simulator
           when: always
           command: |
             set -uo pipefail
@@ -183,6 +176,8 @@ jobs:
               CODE_SIGNING_ALLOWED=NO build > test-results/xcodebuild-example.txt 2>&1
             status=$?
             tail -n $([ $status -eq 0 ] && echo 5 || echo 80) test-results/xcodebuild-example.txt
+            grep -q 'IPHONEOS_DEPLOYMENT_TARGET = 17.0' Examples/MoziaSmoke/MoziaSmoke.xcodeproj/project.pbxproj \
+              || { echo "the example app does not deploy to iOS 17.0"; status=1; }
             exit $status
       - acl-guard
       - store_test_results:
