@@ -9,10 +9,16 @@
 # 2025-11-10). So:
 # - The only automatic job is `acl-guard`: Docker small, a few seconds, no Xcode.
 # - `swift-build-test` never runs on a push. It needs run_ios_macos=true on a manually
-#   triggered pipeline AND an approval. Budget roughly 6-10 minutes = 1,200-2,000 credits a
-#   run (macOS unit tests plus an iOS Simulator build of the package).
-# The live suite (Tests/MoziaLiveTests) needs a running Mozia Core and is skipped here with
-# `--skip MoziaLiveTests`; it is run locally against a disposable server.
+#   triggered pipeline AND an approval. Budget roughly 8-12 minutes = 1,600-2,400 credits a
+#   run: macOS unit tests (swift test), an iOS Simulator build of the package, the unit
+#   tests on the newest iOS Simulator (xcodebuild test) and on an iOS <= 16 Simulator when
+#   the image has one, the simulator runtimes on record, and a build of the example app.
+# No SwiftPM cache: the package has no dependencies, so a cache would only upload build
+#   products, which costs more macOS minutes than it saves.
+# The live suite (Tests/MoziaLiveTests) needs a running Mozia Core and is skipped here
+# (`--skip MoziaLiveTests`, `-skip-testing:MoziaLiveTests`); it is run locally against a
+# disposable server. A Core in CI needs a read credential for the private mozia-core repo,
+# which this project does not have.
 # No orbs, schedules or parallelism. No secrets are needed.
 
 version: 2.1
@@ -62,26 +68,40 @@ jobs:
       - checkout
       - run:
           name: Image setup:The image's Xcode is 16.4 (16F6)
+          # Captured first, then matched: `xcodebuild -version | grep -q` under pipefail can
+          # fail a good image when grep exits early and the producer dies of SIGPIPE.
           command: |
             set -euo pipefail
-            xcodebuild -version | tee /dev/stderr | grep -q '^Build version 16F6$' || { echo "expected Xcode 16.4 (16F6)"; exit 1; }
+            version=$(xcodebuild -version)
+            printf '%s\n' "$version"
+            grep -qx 'Build version 16F6' \<<<"$version" || { echo "expected Xcode 16.4 (16F6)"; exit 1; }
       - run:
           name: Record the environment
           command: |
             set -euo pipefail
             mkdir -p test-results
+            xcode=$(xcodebuild -version)
+            swift_version=$(swift --version 2>&1)
             {
               echo "repository: ${CIRCLE_PROJECT_USERNAME:-}/${CIRCLE_PROJECT_REPONAME:-}"
               echo "commit:     ${CIRCLE_SHA1:-}"
               echo "branch:     ${CIRCLE_BRANCH:-}"
               echo "job:        ${CIRCLE_JOB:-} #${CIRCLE_BUILD_NUM:-}"
               echo "macos:      $(sw_vers -productVersion) ($(uname -m))"
-              echo "xcode:      $(xcodebuild -version | tr '\n' ' ')"
-              echo "swift:      $(swift --version 2>&1 | head -1)"
+              echo "xcode:      ${xcode//$'\n'/ }"
+              echo "swift:      ${swift_version%%$'\n'*}"
+              echo "sdks:"
+              xcodebuild -showsdks
             } | tee test-results/environment.txt
-      - restore_cache:
-          keys:
-            - spm-v1-xcode16.4-{{ arch }}-{{ checksum "Package.swift" }}
+      # Answers the iOS 15 deployment-target question with evidence: the runtimes this image
+      # has, a verdict line, and the simulators the test steps use (never downloads a
+      # runtime). The newest iOS simulator is booted now so it is ready for its tests.
+      - run:
+          name: iOS Simulator runtimes on this image (iOS 15 deployment target)
+          command: |
+            set -euo pipefail
+            python3 scripts/ci-ios-simulators.py select test-results/simulators build/sim
+            xcrun simctl boot "$(cat build/sim/latest)" || true
       - run:
           name: Resolve dependencies
           command: swift package resolve
@@ -105,16 +125,65 @@ jobs:
             print(f"tests={t} failures={f} errors={e} skipped={k}")
             sys.exit(0 if t >= 74 and f == e == k == 0 else 1)
             PY
+      # The remaining checks are independent of each other, so each runs even when an earlier
+      # one failed: one paid macOS run reports every failure. The job still fails.
       - run:
           name: Build for the iOS Simulator (no signing)
+          when: always
           command: |
-            set -euo pipefail
+            set -uo pipefail
             xcodebuild -scheme Mozia -destination 'generic/platform=iOS Simulator' \
-              -derivedDataPath build/ios-sim CODE_SIGNING_ALLOWED=NO build 2>&1 | tee test-results/xcodebuild-ios-sim.txt | tail -5
-      - save_cache:
-          key: spm-v1-xcode16.4-{{ arch }}-{{ checksum "Package.swift" }}
-          paths:
-            - .build
+              -derivedDataPath build/ios-sim CODE_SIGNING_ALLOWED=NO build > test-results/xcodebuild-ios-sim.txt 2>&1
+            status=$?
+            tail -n $([ $status -eq 0 ] && echo 5 || echo 80) test-results/xcodebuild-ios-sim.txt
+            exit $status
+      - run:
+          name: Unit tests on the newest iOS Simulator (xcodebuild test; live suite excluded)
+          when: always
+          command: |
+            set -uo pipefail
+            id=$(cat build/sim/latest)
+            xcodebuild test -scheme Mozia -destination "id=$id" -skip-testing:MoziaLiveTests \
+              -derivedDataPath build/ios-test -resultBundlePath build/ios-sim-latest.xcresult \
+              CODE_SIGNING_ALLOWED=NO > test-results/xcodebuild-test-ios-sim-latest.txt 2>&1
+            status=$?
+            tail -n $([ $status -eq 0 ] && echo 8 || echo 120) test-results/xcodebuild-test-ios-sim-latest.txt
+            python3 scripts/ci-ios-simulators.py summary build/ios-sim-latest.xcresult \
+              test-results/xcodebuild-test-ios-sim-latest.txt 74 | tee test-results/ios-sim-latest-summary.txt
+            summary=${PIPESTATUS[0]}
+            [ $status -eq 0 ] && exit $summary || exit $status
+      - run:
+          name: Unit tests on an iOS 16-or-older Simulator, when the image has one
+          when: always
+          command: |
+            set -uo pipefail
+            if [ ! -f build/sim/legacy ]; then
+              cat test-results/simulators/ios-runtime-verdict.txt
+              echo "No iOS <= 16 simulator runtime on this image: nothing to run (not a pass)."
+              exit 0
+            fi
+            id=$(cat build/sim/legacy)
+            xcodebuild test -scheme Mozia -destination "id=$id" -skip-testing:MoziaLiveTests \
+              -derivedDataPath build/ios-test -resultBundlePath build/ios-sim-legacy.xcresult \
+              CODE_SIGNING_ALLOWED=NO > test-results/xcodebuild-test-ios-sim-legacy.txt 2>&1
+            status=$?
+            tail -n $([ $status -eq 0 ] && echo 8 || echo 120) test-results/xcodebuild-test-ios-sim-legacy.txt
+            python3 scripts/ci-ios-simulators.py summary build/ios-sim-legacy.xcresult \
+              test-results/xcodebuild-test-ios-sim-legacy.txt 74 | tee test-results/ios-sim-legacy-summary.txt
+            summary=${PIPESTATUS[0]}
+            [ $status -eq 0 ] && exit $summary || exit $status
+      # The example app is a checked-in XcodeGen project, so XcodeGen is not needed here.
+      - run:
+          name: Build the example app (Examples/MoziaSmoke) for the iOS Simulator
+          when: always
+          command: |
+            set -uo pipefail
+            xcodebuild -project Examples/MoziaSmoke/MoziaSmoke.xcodeproj -scheme MoziaSmoke \
+              -destination 'generic/platform=iOS Simulator' -derivedDataPath build/example \
+              CODE_SIGNING_ALLOWED=NO build > test-results/xcodebuild-example.txt 2>&1
+            status=$?
+            tail -n $([ $status -eq 0 ] && echo 5 || echo 80) test-results/xcodebuild-example.txt
+            exit $status
       - acl-guard
       - store_test_results:
           path: test-results/swift
