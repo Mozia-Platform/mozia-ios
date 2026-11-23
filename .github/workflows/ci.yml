@@ -19,14 +19,26 @@ jobs:
   verify:
     name: Build and test
     # macOS is required: the package targets Apple platforms and swift-tools 5.9.
-    runs-on: macos-14
+    # macos-14 was retired from GitHub Actions on 2026-11-02; jobs targeting it are
+    # refused with "The configuration 'macos-14-arm64-us-xl' is not supported".
+    runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
 
       # Pinned rather than whatever the image defaults to, so a runner image refresh
-      # cannot change the compiler under an untouched branch.
+      # cannot change the compiler under an untouched branch. Xcode 16.4 is listed at
+      # this path in the macos-15 arm64 image manifest (actions/runner-images,
+      # images/macos/macos-15-arm64-Readme.md). If an image drops it, fail with the list
+      # of what is installed rather than build with something else.
       - name: Select Xcode
-        run: sudo xcode-select -switch /Applications/Xcode_15.4.app
+        run: |
+          XCODE=/Applications/Xcode_16.4.app
+          if [ ! -d "$XCODE" ]; then
+            echo "::error::$XCODE is not installed on this runner image"
+            ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          sudo xcode-select -switch "$XCODE"
 
       - name: Versions
         run: |
@@ -37,8 +49,10 @@ jobs:
         uses: actions/cache@v4
         with:
           path: .build
-          key: spm-${{ runner.os }}-${{ hashFiles('Package.swift', 'Package.resolved') }}
-          restore-keys: spm-${{ runner.os }}-
+          # The Xcode version and architecture are part of the key: a .build compiled by
+          # another toolchain must not be restored under this one.
+          key: spm-${{ runner.os }}-${{ runner.arch }}-xcode16.4-${{ hashFiles('Package.swift', 'Package.resolved') }}
+          restore-keys: spm-${{ runner.os }}-${{ runner.arch }}-xcode16.4-
 
       - name: Resolve dependencies
         run: swift package resolve
@@ -46,15 +60,14 @@ jobs:
       - name: Build
         run: swift build -v
 
+      # The live suite (Tests/MoziaLiveTests) needs a running Mozia Core; it is skipped here.
       - name: Test
-        run: swift test -v
+        run: swift test --skip MoziaLiveTests
 
       # The realtime payload must not carry record ACLs: a subscriber would learn which
-      # other app users can read a record, and which fields are hidden from whom.
-      - name: Live-query payloads do not decode an ACL
+      # other app users can read a record, and which fields are hidden from whom. Same
+      # script as CircleCI; the self-test proves the guard is not vacuous.
+      - name: Live-query record type has no ACL (with self-test)
         run: |
-          if grep -rn "acl" Sources/Mozia/Types.swift | grep -i "liveQuery\|LiveQueryRecord"; then
-            echo "::error::the live-query record type references an ACL"
-            exit 1
-          fi
-          echo "ok: no ACL on the live-query record type"
+          scripts/check-livequery-acl.sh --self-test
+          scripts/check-livequery-acl.sh

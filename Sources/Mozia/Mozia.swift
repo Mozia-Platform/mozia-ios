@@ -1,12 +1,14 @@
 import Foundation
 
-/// Main Mozia SDK client.
-public class Mozia {
+/// Main Mozia SDK client. Immutable and `Sendable`: share one instance freely.
+public final class Mozia: Sendable {
     public let config: MoziaConfig
     public let auth: AuthAPI
     public let records: RecordsAPI
     public let files: FilesAPI
+    /// Refused on the device in Mozia Core 1.0 (`CLIENT_UNSUPPORTED`); see ``PushAPI``.
     public let push: PushAPI
+    /// Refused on the device in Mozia Core 1.0 (`CLIENT_UNSUPPORTED`); see ``FunctionsAPI``.
     public let functions: FunctionsAPI
 
     public init(config: MoziaConfig) {
@@ -18,22 +20,26 @@ public class Mozia {
         self.functions = createFunctions(config: config)
     }
 
-    /// Create a new client with the given session token.
+    /// Create a new client with the given session token. Every other setting (realtime
+    /// options, URLSession) is kept.
     public func withSession(_ sessionToken: String) -> Mozia {
-        Mozia(config: MoziaConfig(
-            serverURL: config.serverURL,
-            appKey: config.appKey,
-            sessionToken: sessionToken
-        ))
+        Mozia(config: config.withSessionToken(sessionToken))
     }
 
     /// Subscribe to realtime record changes for a collection.
+    ///
+    /// Needs ``MoziaConfig/realtime`` (Reverb key, host, port, TLS); without it this throws
+    /// `REALTIME_NOT_CONFIGURED` and sends nothing. See ``subscribe(config:appId:collection:query:callbacks:)``
+    /// for the protocol, the callbacks and the errors.
+    ///
+    /// - Parameter query: optional `"where"` (dictionary) and `"order"` (string).
+    /// - Returns: a closure that ends the subscription.
     public func livequerySubscribe(
         appId: AppId,
         collection: String,
         query: [String: Any] = [:],
         callbacks: LiveQueryCallbacks = LiveQueryCallbacks()
-    ) async throws -> () async throws -> Void {
+    ) async throws -> @Sendable () async throws -> Void {
         let lqConfig = LiveQueryConfig(config: config)
         return try await subscribe(config: lqConfig, appId: appId, collection: collection, query: query, callbacks: callbacks)
     }

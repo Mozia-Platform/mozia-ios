@@ -1,0 +1,297 @@
+# Mozia iOS SDK (Swift package) on CircleCI (CIRCLECI-ADOPTION-01).
+#
+# A companion to .github/workflows/ci.yml while GitHub Actions is unavailable. It is NOT a
+# qualification of the GitHub Actions macos-15 runner change (PR #3): CircleCI's macOS
+# images are CircleCI's, not GitHub's.
+#
+# macOS is expensive: m4pro.medium is 200 credits/min on the CircleCI price list (Docker
+# small is 5). The Free plan runs macOS jobs on m4pro.medium (CircleCI changelog, effective
+# 2025-11-10). So:
+# - The only automatic job is `acl-guard`: Docker small, a few seconds, no Xcode.
+# - `swift-build-test` never runs on a push. It needs run_ios_macos=true on a manually
+#   triggered pipeline AND an approval. One paid run qualifies everything: macOS unit tests
+#   (swift test), an iOS Simulator build of the package, the unit tests on the iOS 17.5 and
+#   iOS 18.5 Simulators (the package's minimum is iOS 17; the job fails if the image lacks
+#   either runtime), a build of the example app, and (ios_live, default true) the live suite
+#   against a disposable Mozia Core 1.0.0.
+# No SwiftPM cache: the package has no dependencies, so a cache would only upload build
+#   products, which costs more macOS minutes than it saves.
+# The live suite (Tests/MoziaLiveTests) needs a running Core. macOS executors cannot run
+# Docker, so scripts/ci-live-core.sh installs PHP 8.4 and PostgreSQL 16 from Homebrew bottles
+# in a background step while the unit tests run, clones private mozia-core at core_sha with
+# the read-only deploy key from the restricted context `mozia-core-read`, and serves Core,
+# Reverb and a realtime queue worker on 127.0.0.1 inside the job. The context is attached
+# only to this approval-gated job.
+# No orbs, schedules or parallelism.
+
+version: 2.1
+
+parameters:
+  run_ios_macos:
+    type: boolean
+    default: false
+    description: Build and test the Swift package on macOS with Xcode 16.4 (manual + approval; ~200 credits/min).
+  ios_live:
+    type: boolean
+    default: true
+    description: In the same macOS job, run the live suite against a disposable Mozia Core (needs the mozia-core-read context).
+  core_sha:
+    type: string
+    default: 3fd73f4da3985c2c58a77a368c12f2d37638c1ef
+    description: Mozia Core commit for the live suite (Core main, the 1.0.0 candidate).
+
+executors:
+  # Xcode 16.4 (16F6) on macOS 15.3.2, m4pro.medium/large only (CircleCI "Testing iOS
+  # applications on macOS" Xcode table, read 2026-11-14).
+  xcode164:
+    macos:
+      xcode: 16.4.0
+    resource_class: m4pro.medium
+  linux-small:
+    docker:
+      - image: cimg/base:2026.11
+    resource_class: small
+
+commands:
+  # `xcodebuild test` of the package's unit tests on one iOS Simulator picked by
+  # scripts/ci-ios-simulators.py select (live suite excluded): at least 76 passed, none failed
+  # or skipped.
+  ios-sim-unit-tests:
+    parameters:
+      ios:
+        type: string
+    steps:
+      - run:
+          name: Unit tests on the iOS << parameters.ios >> Simulator (xcodebuild test; live suite excluded)
+          when: always
+          command: |
+            set -uo pipefail
+            v=<< parameters.ios >>
+            [ -f build/sim/ios-$v ] || { echo "no iOS $v simulator was selected: not run (FAIL)"; exit 1; }
+            xcodebuild test -scheme Mozia -destination "id=$(cat build/sim/ios-$v)" -skip-testing:MoziaLiveTests \
+              -derivedDataPath build/ios-test -resultBundlePath build/ios-sim-$v.xcresult \
+              CODE_SIGNING_ALLOWED=NO > test-results/xcodebuild-test-ios-sim-$v.txt 2>&1
+            status=$?
+            tail -n $([ $status -eq 0 ] && echo 8 || echo 120) test-results/xcodebuild-test-ios-sim-$v.txt
+            python3 scripts/ci-ios-simulators.py summary build/ios-sim-$v.xcresult \
+              test-results/xcodebuild-test-ios-sim-$v.txt 76 | tee test-results/ios-sim-$v-summary.txt
+            summary=${PIPESTATUS[0]}
+            [ $status -eq 0 ] && exit $summary || exit $status
+
+  acl-guard:
+    steps:
+      # The realtime payload must not carry record ACLs: a subscriber would learn which other
+      # app users can read a record, and which fields are hidden from whom. The script
+      # inspects the brace-matched body of LiveQueryRecord (and its extensions) wherever it
+      # lives, fails if the struct is missing, and its self-test proves it catches an
+      # injected property, an extension and a renamed struct.
+      - run:
+          name: Live-query record type has no ACL (with self-test)
+          command: |
+            scripts/check-livequery-acl.sh --self-test
+            scripts/check-livequery-acl.sh
+
+jobs:
+  acl-guard:
+    executor: linux-small
+    steps:
+      - checkout
+      - acl-guard
+
+  swift-build-test:
+    executor: xcode164
+    parameters:
+      live:
+        type: boolean
+        default: false
+    environment:
+      CORE_DIR: /Users/distiller/mozia-core
+      CORE_SHA: << pipeline.parameters.core_sha >>
+      LIVE_DIR: test-results/live
+      LIVE_STATE: /Users/distiller/mozia-live-state
+    steps:
+      - checkout
+      - run:
+          name: Image setup:The image's Xcode is 16.4 (16F6)
+          # Captured first, then matched: `xcodebuild -version | grep -q` under pipefail can
+          # fail a good image when grep exits early and the producer dies of SIGPIPE.
+          command: |
+            set -euo pipefail
+            version=$(xcodebuild -version)
+            printf '%s\n' "$version"
+            grep -qx 'Build version 16F6' \<<<"$version" || { echo "expected Xcode 16.4 (16F6)"; exit 1; }
+      - when:
+          condition: << parameters.live >>
+          steps:
+            # Runs alongside the build and unit tests below; the live step waits for it.
+            # The deploy key is never printed and is deleted right after the clone.
+            - run:
+                name: Live Core 1.0.0 setup in the background (Homebrew PHP 8.4 + PostgreSQL 16, clone, migrate)
+                background: true
+                no_output_timeout: 25m
+                command: |
+                  set -uo pipefail
+                  mkdir -p "$LIVE_DIR"
+                  scripts/ci-live-core.sh setup 2>&1 | tee "$LIVE_DIR/core-setup.log"
+      - run:
+          name: Record the environment
+          command: |
+            set -euo pipefail
+            mkdir -p test-results
+            xcode=$(xcodebuild -version)
+            swift_version=$(swift --version 2>&1)
+            {
+              echo "repository: ${CIRCLE_PROJECT_USERNAME:-}/${CIRCLE_PROJECT_REPONAME:-}"
+              echo "commit:     ${CIRCLE_SHA1:-}"
+              echo "branch:     ${CIRCLE_BRANCH:-}"
+              echo "job:        ${CIRCLE_JOB:-} #${CIRCLE_BUILD_NUM:-}"
+              echo "macos:      $(sw_vers -productVersion) ($(uname -m))"
+              echo "xcode:      ${xcode//$'\n'/ }"
+              echo "swift:      ${swift_version%%$'\n'*}"
+              echo "sdks:"
+              xcodebuild -showsdks
+            } | tee test-results/environment.txt
+      # The package's minimum is iOS 17. The unit tests run on the image's iOS 17.5 and iOS
+      # 18.5 runtimes; the step fails if either is missing (never downloads a runtime). Both
+      # simulators are booted now so they are ready for their tests.
+      - run:
+          name: iOS 17.5 and iOS 18.5 Simulators (both required)
+          command: |
+            set -euo pipefail
+            python3 scripts/ci-ios-simulators.py select test-results/simulators build/sim 17.5 18.5
+            for v in 17.5 18.5; do xcrun simctl boot "$(cat build/sim/ios-$v)" || true; done
+      - run:
+          name: Resolve dependencies
+          command: swift package resolve
+      - run:
+          name: Build
+          command: swift build -v
+      - run:
+          name: Test on macOS (at least 76 unit tests, none failed or skipped; live suite excluded)
+          command: |
+            set -uo pipefail
+            mkdir -p test-results/swift
+            swift test --skip MoziaLiveTests --parallel --xunit-output test-results/swift/xunit.xml 2>&1 | tee test-results/swift-test.txt
+            status=${PIPESTATUS[0]}
+            [ $status -eq 0 ] || exit $status
+            python3 - \<<'PY'
+            import sys, xml.etree.ElementTree as E
+            r = E.parse('test-results/swift/xunit.xml').getroot()
+            suites = [r] if r.tag == 'testsuite' else list(r.iter('testsuite'))
+            t = sum(int(s.get('tests', 0)) for s in suites); f = sum(int(s.get('failures', 0)) for s in suites)
+            e = sum(int(s.get('errors', 0)) for s in suites); k = sum(int(s.get('skipped', 0) or 0) for s in suites)
+            print(f"tests={t} failures={f} errors={e} skipped={k}")
+            sys.exit(0 if t >= 76 and f == e == k == 0 else 1)
+            PY
+      # The remaining checks are independent of each other, so each runs even when an earlier
+      # one failed: one paid macOS run reports every failure. The job still fails.
+      - run:
+          name: Build for the iOS Simulator (no signing)
+          when: always
+          command: |
+            set -uo pipefail
+            xcodebuild -scheme Mozia -destination 'generic/platform=iOS Simulator' \
+              -derivedDataPath build/ios-sim CODE_SIGNING_ALLOWED=NO build > test-results/xcodebuild-ios-sim.txt 2>&1
+            status=$?
+            tail -n $([ $status -eq 0 ] && echo 5 || echo 80) test-results/xcodebuild-ios-sim.txt
+            exit $status
+      - ios-sim-unit-tests:
+          ios: "17.5"
+      - ios-sim-unit-tests:
+          ios: "18.5"
+      # The example app is a checked-in XcodeGen project, so XcodeGen is not needed here.
+      - run:
+          name: Build the example app (Examples/MoziaSmoke, iOS 17 target) for the iOS Simulator
+          when: always
+          command: |
+            set -uo pipefail
+            xcodebuild -project Examples/MoziaSmoke/MoziaSmoke.xcodeproj -scheme MoziaSmoke \
+              -destination 'generic/platform=iOS Simulator' -derivedDataPath build/example \
+              CODE_SIGNING_ALLOWED=NO build > test-results/xcodebuild-example.txt 2>&1
+            status=$?
+            tail -n $([ $status -eq 0 ] && echo 5 || echo 80) test-results/xcodebuild-example.txt
+            grep -q 'IPHONEOS_DEPLOYMENT_TARGET = 17.0' Examples/MoziaSmoke/MoziaSmoke.xcodeproj/project.pbxproj \
+              || { echo "the example app does not deploy to iOS 17.0"; status=1; }
+            exit $status
+      - acl-guard
+      - when:
+          condition: << parameters.live >>
+          steps:
+            - run:
+                name: Live Core 1.0.0 is ready (waits for the background setup)
+                when: always
+                no_output_timeout: 25m
+                command: scripts/ci-live-core.sh wait
+            # Core with Reverb and a realtime worker: 11 live tests must pass; test10 (503
+            # with no transport) is skipped by design and runs in the next step.
+            - run:
+                name: Live suite against Core 1.0.0 + PostgreSQL 16 + Reverb (macOS host)
+                when: always
+                no_output_timeout: 15m
+                command: |
+                  set -uo pipefail
+                  [ -f "$LIVE_STATE/core-ready" ] || { echo "Core setup did not finish: not run (not a pass)"; exit 1; }
+                  export PATH="$(brew --prefix)/opt/php@8.4/bin:$PATH"
+                  scripts/ci-live-core.sh start realtime || exit 1
+                  env $(scripts/ci-live-core.sh env realtime) \
+                    MOZIA_LIVE_REVERB_STOP="pkill -f 'artisan reverb:start --host=127.0.0.1 --port=18092'; sleep 1" \
+                    MOZIA_LIVE_REVERB_START="cd '$CORE_DIR' && (nohup php artisan reverb:start --host=127.0.0.1 --port=18092 >> '$PWD/$LIVE_DIR/reverb.log' 2>&1 &); sleep 3" \
+                    swift test --filter MoziaLiveTests > "$LIVE_DIR/swift-test-live-realtime.txt" 2>&1
+                  status=$?
+                  grep -E "^Test Case|error:|Executed" "$LIVE_DIR/swift-test-live-realtime.txt" | tail -n 60
+                  python3 scripts/ci-live-check.py "$LIVE_DIR/swift-test-live-realtime.txt" realtime
+                  check=$?
+                  [ $status -eq 0 ] && exit $check || exit $status
+            - run:
+                name: Live 503 case against Core 1.0.0 with BROADCAST_CONNECTION=null (macOS host)
+                when: always
+                no_output_timeout: 15m
+                command: |
+                  set -uo pipefail
+                  [ -f "$LIVE_STATE/core-ready" ] || { echo "Core setup did not finish: not run (not a pass)"; exit 1; }
+                  scripts/ci-live-core.sh start unavailable || exit 1
+                  env $(scripts/ci-live-core.sh env unavailable) \
+                    swift test --filter MoziaLiveTests > "$LIVE_DIR/swift-test-live-unavailable.txt" 2>&1
+                  status=$?
+                  grep -E "^Test Case|error:|Executed" "$LIVE_DIR/swift-test-live-unavailable.txt" | tail -n 30
+                  python3 scripts/ci-live-check.py "$LIVE_DIR/swift-test-live-unavailable.txt" unavailable
+                  check=$?
+                  scripts/ci-live-core.sh stop
+                  [ $status -eq 0 ] && exit $check || exit $status
+            - run:
+                name: Live server logs (secrets redacted)
+                when: always
+                command: scripts/ci-live-core.sh logs || true
+      - store_test_results:
+          path: test-results/swift
+      - store_artifacts:
+          path: test-results
+          destination: swift-build-test
+
+workflows:
+  # Automatic, cheap: the ACL guard only.
+  checks:
+    when:
+      not: << pipeline.parameters.run_ios_macos >>
+    jobs:
+      - acl-guard:
+          filters:
+            branches:
+              only:
+                - main
+                - develop
+                - /^(phase-0|fix|feat|chore|ci|security|brand|docs|remediation)\/.+/
+
+  # Manual only: trigger with run_ios_macos=true, then approve the hold.
+  macos:
+    when: << pipeline.parameters.run_ios_macos >>
+    jobs:
+      - approve-macos-credits:
+          type: approval
+      - swift-build-test:
+          live: << pipeline.parameters.ios_live >>
+          # Restricted context: the read-only mozia-core deploy key, used only by the live
+          # steps of this approval-gated job.
+          context: mozia-core-read
+          requires:
+            - approve-macos-credits
