@@ -191,8 +191,9 @@ The live suite runs against a disposable Mozia Core 1.0 (it registers a develope
 apps): set `MOZIA_LIVE_URL`, `MOZIA_LIVE_REVERB_KEY`, `MOZIA_LIVE_REVERB_PORT` (and optionally
 `MOZIA_LIVE_REVERB_STOP` / `MOZIA_LIVE_REVERB_START` for the reconnect test), then
 `swift test --filter MoziaLiveTests`. See `Tests/MoziaLiveTests/LiveSupport.swift`. CircleCI's
-approval-gated macOS job runs the same suite against a disposable Core 1.0.0 on PostgreSQL 16 with
-Reverb (`scripts/ci-live-core.sh`).
+approval-gated macOS job runs the same suite against a disposable Mozia Core on PostgreSQL 16 with
+Reverb (`scripts/ci-live-core.sh`), built from the Core commit in the pipeline parameter
+`core_sha`.
 
 `Examples/MoziaSmoke` is a minimal iOS app that depends on this package by local path.
 

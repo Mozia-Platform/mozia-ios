@@ -6,6 +6,13 @@ All notable changes to the Mozia iOS SDK are documented here. Pre-1.0, a breakin
 
 ## [0.2.0] — unreleased
 
+**Release status.** Not tagged and not released; the repository is private, so Swift Package
+Manager cannot resolve the package yet. The release tag will be `0.2.0` (no `v` prefix).
+Qualified so far: the unit tests on macOS and in the iOS 17.5 and iOS 18.5 Simulators (Xcode
+16.4), and the live suite against the Mozia Core 1.0.0 candidate `3fd73f4` on PostgreSQL 16 with
+Reverb. Re-qualification against the tagged Core `v1.0.0` (`fef7f96`) is pending. Physical devices
+have not been tested.
+
 ### Breaking
 
 - **The minimum iOS version is now iOS 17** (was iOS 15). `Package.swift` declares `.iOS(.v17)`;
