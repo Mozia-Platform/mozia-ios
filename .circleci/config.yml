@@ -13,7 +13,7 @@
 #   (swift test), an iOS Simulator build of the package, the unit tests on the iOS 17.5 and
 #   iOS 18.5 Simulators (the package's minimum is iOS 17; the job fails if the image lacks
 #   either runtime), a build of the example app, and (ios_live, default true) the live suite
-#   against a disposable Mozia Core 1.0.0.
+#   against a disposable Mozia Core (v1.1.0).
 # No SwiftPM cache: the package has no dependencies, so a cache would only upload build
 #   products, which costs more macOS minutes than it saves.
 # The live suite (Tests/MoziaLiveTests) needs a running Core. macOS executors cannot run
@@ -37,8 +37,8 @@ parameters:
     description: In the same macOS job, run the live suite against a disposable Mozia Core (needs the mozia-core-read context).
   core_sha:
     type: string
-    default: 3fd73f4da3985c2c58a77a368c12f2d37638c1ef
-    description: Mozia Core commit for the live suite (Core main, the 1.0.0 candidate).
+    default: d0b4a8c5ed8b2c05782d2fd775a4f3301c1eaf46
+    description: Mozia Core commit for the live suite (Core v1.1.0, the release 1.0.0 is qualified on).
 
 executors:
   # Xcode 16.4 (16F6) on macOS 15.3.2, m4pro.medium/large only (CircleCI "Testing iOS
@@ -126,7 +126,7 @@ jobs:
             # Runs alongside the build and unit tests below; the live step waits for it.
             # The deploy key is never printed and is deleted right after the clone.
             - run:
-                name: Live Core 1.0.0 setup in the background (Homebrew PHP 8.4 + PostgreSQL 16, clone, migrate)
+                name: Live Core setup in the background (Homebrew PHP 8.4 + PostgreSQL 16, clone, migrate)
                 background: true
                 no_output_timeout: 25m
                 command: |
@@ -218,14 +218,14 @@ jobs:
           condition: << parameters.live >>
           steps:
             - run:
-                name: Live Core 1.0.0 is ready (waits for the background setup)
+                name: Live Core is ready (waits for the background setup)
                 when: always
                 no_output_timeout: 25m
                 command: scripts/ci-live-core.sh wait
             # Core with Reverb and a realtime worker: 11 live tests must pass; test10 (503
             # with no transport) is skipped by design and runs in the next step.
             - run:
-                name: Live suite against Core 1.0.0 + PostgreSQL 16 + Reverb (macOS host)
+                name: Live suite against Core + PostgreSQL 16 + Reverb (macOS host)
                 when: always
                 no_output_timeout: 15m
                 command: |
@@ -243,7 +243,7 @@ jobs:
                   check=$?
                   [ $status -eq 0 ] && exit $check || exit $status
             - run:
-                name: Live 503 case against Core 1.0.0 with BROADCAST_CONNECTION=null (macOS host)
+                name: Live 503 case against Core with BROADCAST_CONNECTION=null (macOS host)
                 when: always
                 no_output_timeout: 15m
                 command: |

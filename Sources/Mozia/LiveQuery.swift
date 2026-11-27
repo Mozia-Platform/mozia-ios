@@ -142,7 +142,7 @@ public struct LiveQueryConfig: Sendable {
 
 /// Subscribe to realtime record changes.
 ///
-/// Protocol (Mozia Core 1.0, Laravel Reverb speaking Pusher protocol 7):
+/// Protocol (Mozia Core 1.0 and 1.1, Laravel Reverb speaking Pusher protocol 7):
 /// 1. open `ws(s)://host:port/app/<key>?protocol=7` and wait for
 ///    `pusher:connection_established` (its `socket_id` identifies the connection);
 /// 2. `POST /api/apps/{app}/realtime/subscribe` with `X-Connection-Id: <socket_id>`;
@@ -674,4 +674,4 @@ actor LiveQueryConnection {
     }
 }
 
-let moziaSDKVersion = "0.2.0"
+let moziaSDKVersion = "1.0.0"

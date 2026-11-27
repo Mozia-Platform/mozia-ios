@@ -97,8 +97,8 @@ final class HTTPContractTests: XCTestCase {
         XCTAssertEqual(error?.retryAfter, 42)
     }
 
-    /// Core 1.0's throttled 429 carries no Retry-After header (bootstrap/app.php); the
-    /// field is then nil, never a crash or a guess.
+    /// A 429 without a Retry-After header (Core 1.1 sends one; older servers and proxies may
+    /// not): the field is then nil, never a crash or a guess.
     func testRateLimitWithoutRetryAfterHeader() async throws {
         let server = StubServer { _ in .json(429, #"{"success":false,"message":"Too Many Attempts.","code":"RATE_LIMIT"}"#) }
         let error = await assertMoziaError { try await AuthAPI(config: server.config()).me(appId: 1.asAppId) }
@@ -250,9 +250,9 @@ final class HTTPContractTests: XCTestCase {
             await assertMoziaError { try await mozia.push.send(appId: 1.asAppId, payload: PushPayload(title: "t", body: "b", data: nil, userIds: nil, channels: nil)) },
         ]
         let messages = [
-            "Device installation registration requires a server key and is not available to client SDKs in Mozia Core 1.0.",
-            "Cloud Functions requires a server key and is not available to client SDKs in Mozia Core 1.0.",
-            "Push sending requires a server key and is not available to client SDKs in Mozia Core 1.0.",
+            "Device installation registration requires a server key and is not available to client SDKs.",
+            "Cloud Functions requires a server key and is not available to client SDKs.",
+            "Push sending requires a server key and is not available to client SDKs.",
         ]
         for (error, message) in zip(errors, messages) {
             XCTAssertEqual(error?.code, "CLIENT_UNSUPPORTED")

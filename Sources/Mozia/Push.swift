@@ -7,7 +7,7 @@ public func createPush(config: MoziaConfig) -> PushAPI {
 
 /// Push sending and device registration.
 ///
-/// Mozia Core 1.0 serves `push/send` and `installations` only to a server (REST API)
+/// Mozia Core (1.0 and 1.1) serves `push/send` and `installations` only to a server (REST API)
 /// key or a dashboard session, and a client SDK must never hold a server
 /// key. Both methods are kept for source compatibility, but fail on the device with
 /// `MoziaError` code `CLIENT_UNSUPPORTED` (status 0) without sending any request. Register
@@ -16,13 +16,13 @@ public struct PushAPI: Sendable {
     let config: MoziaConfig
 
     /// Always throws `CLIENT_UNSUPPORTED`; no request is sent.
-    @available(*, deprecated, message: "Push sending requires a server key and is not available to client SDKs in Mozia Core 1.0. Send pushes from your server.")
+    @available(*, deprecated, message: "Push sending requires a server key and is not available to client SDKs. Send pushes from your server.")
     public func send(appId: AppId, payload: PushPayload) async throws -> PushSendResponse {
         throw MoziaError.clientUnsupported("Push sending")
     }
 
     /// Always throws `CLIENT_UNSUPPORTED`; no request is sent.
-    @available(*, deprecated, message: "Device installations require a server key and are not available to client SDKs in Mozia Core 1.0. Register devices from your server.")
+    @available(*, deprecated, message: "Device installations require a server key and are not available to client SDKs. Register devices from your server.")
     public func register(
         appId: AppId,
         deviceToken: String,

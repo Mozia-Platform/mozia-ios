@@ -6,9 +6,9 @@ public final class Mozia: Sendable {
     public let auth: AuthAPI
     public let records: RecordsAPI
     public let files: FilesAPI
-    /// Refused on the device in Mozia Core 1.0 (`CLIENT_UNSUPPORTED`); see ``PushAPI``.
+    /// Refused on the device (`CLIENT_UNSUPPORTED`); see ``PushAPI``.
     public let push: PushAPI
-    /// Refused on the device in Mozia Core 1.0 (`CLIENT_UNSUPPORTED`); see ``FunctionsAPI``.
+    /// Refused on the device (`CLIENT_UNSUPPORTED`); see ``FunctionsAPI``.
     public let functions: FunctionsAPI
 
     public init(config: MoziaConfig) {

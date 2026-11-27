@@ -13,25 +13,20 @@
 
 ---
 
-> **Availability.** The repository is private and has **no release tag**, so Swift Package
-> Manager cannot resolve it today. The version prepared here is **0.2.0** (unreleased).
-
-Mozia Swift SDK for iOS and macOS — a client for the Mozia Core 1.0 app API: app-user auth,
-records, files and realtime live queries.
+Mozia Swift SDK for iOS and macOS — a client for the Mozia Core app API (Core 1.0.0 and later;
+1.0.0 is qualified against Core 1.1.0): app-user auth, records, files and realtime live queries.
 
 ## Installation
 
-Once the repository is public and `0.2.0` is tagged, add the package with Swift Package Manager:
+Add the package with Swift Package Manager:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Mozia-Platform/mozia-ios.git", from: "0.2.0"),
+    .package(url: "https://github.com/Mozia-Platform/mozia-ios.git", from: "1.0.0"),
 ]
 ```
 
-Until then this will fail to resolve. To try the SDK before a release, depend on a local
-checkout instead: `.package(path: "../mozia-ios")`. The package is SwiftPM only (no CocoaPods
-podspec, no Carthage or XCFramework).
+The package is SwiftPM only (no CocoaPods podspec, no Carthage or XCFramework).
 
 ## Quick Start
 
@@ -68,7 +63,7 @@ let file = try await client.files.upload(appId: 1.asAppId, data: jpegData, filen
 let bytes = try await client.files.download(appId: 1.asAppId, fileId: file.data.id)
 ```
 
-### Realtime (live queries)
+### Realtime (live queries, Beta)
 
 Realtime runs over Laravel Reverb (Pusher protocol 7). Ask your server operator for the
 Reverb key, host, port and whether it uses TLS. There are no defaults: without them a
@@ -127,7 +122,7 @@ task cancels the request and throws `CancellationError`.
 
 ## Push notifications and Cloud Functions
 
-Not available from a client app. Mozia Core 1.0 serves push sending, device installations and
+Not available from a client app. Mozia Core 1.0 and 1.1 serve push sending, device installations and
 Cloud Functions only to a server (REST API) key or a dashboard session, and a client must never
 hold a server key. `push.send`, `push.register` and `functions.invoke` remain for source
 compatibility, are deprecated, and throw `MoziaError` code `CLIENT_UNSUPPORTED` (status 0)
@@ -187,7 +182,7 @@ swift test --skip MoziaLiveTests          # unit tests (URLProtocol stub, fake W
 scripts/check-livequery-acl.sh --self-test && scripts/check-livequery-acl.sh
 ```
 
-The live suite runs against a disposable Mozia Core 1.0 (it registers a developer and creates
+The live suite runs against a disposable Mozia Core 1.0 or 1.1 (it registers a developer and creates
 apps): set `MOZIA_LIVE_URL`, `MOZIA_LIVE_REVERB_KEY`, `MOZIA_LIVE_REVERB_PORT` (and optionally
 `MOZIA_LIVE_REVERB_STOP` / `MOZIA_LIVE_REVERB_START` for the reconnect test), then
 `swift test --filter MoziaLiveTests`. See `Tests/MoziaLiveTests/LiveSupport.swift`. CircleCI's

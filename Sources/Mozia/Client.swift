@@ -79,7 +79,7 @@ public struct MoziaError: Error, Sendable {
 
     static func clientUnsupported(_ feature: String) -> MoziaError {
         MoziaError(
-            message: "\(feature) requires a server key and is not available to client SDKs in Mozia Core 1.0.",
+            message: "\(feature) requires a server key and is not available to client SDKs.",
             status: 0,
             code: Code.clientUnsupported
         )
@@ -189,12 +189,12 @@ public func appPath(appId: AppId, path: String) -> String {
     "/api/apps/\(percentEncode(appId.description))\(path)"
 }
 
-/// `appPath` for the SDK's own calls: Core 1.0 resolves `{app}` by numeric id only, and a
-/// non-numeric id is answered with a code-less HTTP 500, so it is refused on the device.
+/// `appPath` for the SDK's own calls: Core resolves `{app}` by numeric id only (1.0 answered a
+/// non-numeric id with a code-less HTTP 500, 1.1 with 404), so it is refused on the device.
 func apiPath(_ appId: AppId, _ path: String) throws -> String {
     if case .string(let s) = appId, s.isEmpty || !s.allSatisfy({ $0.isASCII && $0.isNumber }) {
         throw MoziaError(
-            message: "App id \"\(s)\" is not numeric; Mozia Core 1.0 addresses apps by numeric id only.",
+            message: "App id \"\(s)\" is not numeric; Mozia Core addresses apps by numeric id only.",
             status: 0,
             code: MoziaError.Code.invalidArgument
         )

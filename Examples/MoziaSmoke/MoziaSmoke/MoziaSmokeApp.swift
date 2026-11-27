@@ -3,7 +3,7 @@ import SwiftUI
 
 /// A minimal consumer of the Mozia package (Swift 6 language mode, complete concurrency
 /// checking). When launched with MOZIA_SMOKE_* environment variables it runs a live smoke
-/// against a Mozia Core 1.0 server, prints one line per step to stdout and exits; otherwise it
+/// against a Mozia Core server, prints one line per step to stdout and exits; otherwise it
 /// just shows the SDK version it was built against.
 ///
 ///   SIMCTL_CHILD_MOZIA_SMOKE_URL=http://127.0.0.1:18143 \
@@ -13,7 +13,7 @@ import SwiftUI
 ///   xcrun simctl launch --console-pty <device> io.mozia.examples.MoziaSmoke
 @main
 struct MoziaSmokeApp: App {
-    @State private var status = "Mozia SDK linked (0.2.0)."
+    @State private var status = "Mozia SDK linked (1.0.0)."
 
     init() {
         // Started here rather than from a view, so it runs even when no scene is shown
