@@ -3,7 +3,7 @@ import XCTest
 @testable import Mozia
 
 /// Settings for the live suite, from the environment. Every live test is skipped unless
-/// `MOZIA_LIVE_URL` is set. Run against a DISPOSABLE Mozia Core 1.0 only: the suite
+/// `MOZIA_LIVE_URL` is set. Run against a DISPOSABLE Mozia Core (1.0 or 1.1) only: the suite
 /// registers a dashboard developer (needs `MOZIA_REGISTRATION_ENABLED=true`), creates two
 /// apps, collections and app users.
 ///

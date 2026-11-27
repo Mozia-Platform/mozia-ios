@@ -1,6 +1,6 @@
 import Foundation
 
-/// App identifier. Mozia Core 1.0 addresses apps by numeric id only: a `.string` must hold
+/// App identifier. Mozia Core addresses apps by numeric id only: a `.string` must hold
 /// the id's digits (e.g. read from configuration), or every call throws `INVALID_ARGUMENT`
 /// without sending a request.
 public enum AppId: CustomStringConvertible, Sendable, Hashable {

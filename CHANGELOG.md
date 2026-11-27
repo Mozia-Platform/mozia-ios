@@ -1,17 +1,26 @@
 # Changelog
 
-All notable changes to the Mozia iOS SDK are documented here. Pre-1.0, a breaking change bumps the
-**minor** version. The package is versioned by git tag; the recommended tag for this work is
-`0.2.0`, and it has not been tagged or released.
+All notable changes to the Mozia iOS SDK are documented here. The package follows semantic
+versioning and is versioned by git tag (no `v` prefix): from 1.0.0, a breaking change bumps the
+**major** version.
 
-## [0.2.0] — unreleased
+## [1.0.0]
 
-**Release status.** Not tagged and not released; the repository is private, so Swift Package
-Manager cannot resolve the package yet. The release tag will be `0.2.0` (no `v` prefix).
-Qualified so far: the unit tests on macOS and in the iOS 17.5 and iOS 18.5 Simulators (Xcode
-16.4), and the live suite against the Mozia Core 1.0.0 candidate `3fd73f4` on PostgreSQL 16 with
-Reverb. Re-qualification against the tagged Core `v1.0.0` (`fef7f96`) is pending. Physical devices
-have not been tested.
+**First public release**, tag `1.0.0`. It works with Mozia Core 1.0.0 and later and was qualified
+against Mozia Core **1.1.0** (tag `v1.1.0`): the unit tests on macOS and in the iOS 26.0
+Simulator (Xcode 26.0.1), and the live suite against a disposable Core 1.1.0 with Reverb on
+macOS (12/12, including a server without a broadcast transport) and in the Simulator. Earlier,
+0.2.0 was qualified in the iOS 17.5 and 18.5 Simulators (Xcode 16.4) against the Core 1.0.0
+candidate. Physical devices have not been tested. 0.2.0 was never tagged; its changes, listed
+below, ship in 1.0.0.
+
+### Changed since 0.2.0
+
+- Version 1.0.0; the realtime handshake reports `version=1.0.0`.
+- `CLIENT_UNSUPPORTED` and deprecation messages no longer name a Core version, and the
+  non-numeric app id message says Core addresses apps by numeric id only.
+
+## [0.2.0] — never tagged (its changes ship in 1.0.0)
 
 ### Breaking
 
@@ -86,5 +95,5 @@ have not been tested.
 
 ### Server requirement
 
-Needs a server with the collection permission model (FIX-02B / FIX-02B.1). Reads and realtime
-subscriptions reach only the collections explicitly granted to the caller.
+Needs Mozia Core 1.0.0 or later (qualified against 1.1.0). Reads and realtime subscriptions reach
+only the collections explicitly granted to the caller.

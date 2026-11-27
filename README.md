@@ -13,19 +13,19 @@
 
 ---
 
-> **Availability.** The repository is private and has **no release tag**, so Swift Package
-> Manager cannot resolve it today. The version prepared here is **0.2.0** (unreleased).
+> **Availability.** Version **1.0.0** is prepared and not released yet: the repository is
+> private and has no release tag, so Swift Package Manager cannot resolve it today.
 
-Mozia Swift SDK for iOS and macOS — a client for the Mozia Core 1.0 app API: app-user auth,
-records, files and realtime live queries.
+Mozia Swift SDK for iOS and macOS — a client for the Mozia Core app API (Core 1.0.0 and later;
+1.0.0 is qualified against Core 1.1.0): app-user auth, records, files and realtime live queries.
 
 ## Installation
 
-Once the repository is public and `0.2.0` is tagged, add the package with Swift Package Manager:
+Once the repository is public and `1.0.0` is tagged, add the package with Swift Package Manager:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Mozia-Platform/mozia-ios.git", from: "0.2.0"),
+    .package(url: "https://github.com/Mozia-Platform/mozia-ios.git", from: "1.0.0"),
 ]
 ```
 
@@ -127,7 +127,7 @@ task cancels the request and throws `CancellationError`.
 
 ## Push notifications and Cloud Functions
 
-Not available from a client app. Mozia Core 1.0 serves push sending, device installations and
+Not available from a client app. Mozia Core 1.0 and 1.1 serve push sending, device installations and
 Cloud Functions only to a server (REST API) key or a dashboard session, and a client must never
 hold a server key. `push.send`, `push.register` and `functions.invoke` remain for source
 compatibility, are deprecated, and throw `MoziaError` code `CLIENT_UNSUPPORTED` (status 0)
@@ -187,7 +187,7 @@ swift test --skip MoziaLiveTests          # unit tests (URLProtocol stub, fake W
 scripts/check-livequery-acl.sh --self-test && scripts/check-livequery-acl.sh
 ```
 
-The live suite runs against a disposable Mozia Core 1.0 (it registers a developer and creates
+The live suite runs against a disposable Mozia Core 1.0 or 1.1 (it registers a developer and creates
 apps): set `MOZIA_LIVE_URL`, `MOZIA_LIVE_REVERB_KEY`, `MOZIA_LIVE_REVERB_PORT` (and optionally
 `MOZIA_LIVE_REVERB_STOP` / `MOZIA_LIVE_REVERB_START` for the reconnect test), then
 `swift test --filter MoziaLiveTests`. See `Tests/MoziaLiveTests/LiveSupport.swift`. CircleCI's
