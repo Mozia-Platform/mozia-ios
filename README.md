@@ -13,15 +13,12 @@
 
 ---
 
-> **Availability.** Version **1.0.0** is prepared and not released yet: the repository is
-> private and has no release tag, so Swift Package Manager cannot resolve it today.
-
 Mozia Swift SDK for iOS and macOS — a client for the Mozia Core app API (Core 1.0.0 and later;
 1.0.0 is qualified against Core 1.1.0): app-user auth, records, files and realtime live queries.
 
 ## Installation
 
-Once the repository is public and `1.0.0` is tagged, add the package with Swift Package Manager:
+Add the package with Swift Package Manager:
 
 ```swift
 dependencies: [
@@ -29,9 +26,7 @@ dependencies: [
 ]
 ```
 
-Until then this will fail to resolve. To try the SDK before a release, depend on a local
-checkout instead: `.package(path: "../mozia-ios")`. The package is SwiftPM only (no CocoaPods
-podspec, no Carthage or XCFramework).
+The package is SwiftPM only (no CocoaPods podspec, no Carthage or XCFramework).
 
 ## Quick Start
 
@@ -68,7 +63,7 @@ let file = try await client.files.upload(appId: 1.asAppId, data: jpegData, filen
 let bytes = try await client.files.download(appId: 1.asAppId, fileId: file.data.id)
 ```
 
-### Realtime (live queries)
+### Realtime (live queries, Beta)
 
 Realtime runs over Laravel Reverb (Pusher protocol 7). Ask your server operator for the
 Reverb key, host, port and whether it uses TLS. There are no defaults: without them a

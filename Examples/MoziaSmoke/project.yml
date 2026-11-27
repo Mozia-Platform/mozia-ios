@@ -1,5 +1,5 @@
-# Minimal iOS consumer of the Mozia package by LOCAL PATH (the package is not resolvable by
-# tag yet). Regenerate the project with `xcodegen generate` after editing this file.
+# Minimal iOS consumer of the Mozia package by LOCAL PATH, so it always tests this checkout.
+# Regenerate the project with `xcodegen generate` after editing this file.
 name: MoziaSmoke
 options:
   bundleIdPrefix: io.mozia.examples
