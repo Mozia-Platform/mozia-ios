@@ -125,6 +125,14 @@ public struct MoziaRecord: Decodable, Sendable {
     public let isOwner: Bool?
     /// The creating app user's id; returned alongside `acl` to the same principals.
     public let createdBy: Int?
+    /// `false` when Core withheld the record's content.
+    ///
+    /// Core 1.1.2 answers a create, update or patch by a caller that may write the record but
+    /// not read it (a write-only ACL grant, a write-only "inbox" collection) with a receipt:
+    /// the record's identity and timestamps only. `data` is then empty and `acl`, `isOwner`
+    /// and `createdBy` are nil. That does not mean the record is empty: keep what you sent,
+    /// or read the record with a principal that may. `true` for every other response.
+    public let readable: Bool
 
     enum CodingKeys: String, CodingKey {
         case id
@@ -136,6 +144,7 @@ public struct MoziaRecord: Decodable, Sendable {
         case acl
         case isOwner = "is_owner"
         case createdBy = "created_by"
+        case readable
     }
 
     public init(
@@ -147,7 +156,8 @@ public struct MoziaRecord: Decodable, Sendable {
         appId: Int? = nil,
         acl: [String: AnyCodable]? = nil,
         isOwner: Bool? = nil,
-        createdBy: Int? = nil
+        createdBy: Int? = nil,
+        readable: Bool = true
     ) {
         self.id = id
         self.collectionId = collectionId
@@ -158,20 +168,24 @@ public struct MoziaRecord: Decodable, Sendable {
         self.acl = acl
         self.isOwner = isOwner
         self.createdBy = createdBy
+        self.readable = readable
     }
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         id = try c.decode(Int.self, forKey: .id)
         collectionId = try c.decode(Int.self, forKey: .collectionId)
-        // Core sends `[]` for an empty PHP array; treat it as an empty object.
-        data = ((try? c.decodeIfPresent([String: AnyCodable].self, forKey: .data)) ?? nil) ?? [:]
+        // A list (PHP's encoding of keys 0..n-1, `[]` when every field is hidden) becomes an
+        // index-keyed object; a receipt has no `data` at all.
+        data = try c.decodeRecordObject(forKey: .data) ?? [:]
         createdAt = try c.decodeIfPresent(String.self, forKey: .createdAt) ?? ""
         updatedAt = try c.decodeIfPresent(String.self, forKey: .updatedAt) ?? ""
         appId = try c.decodeIfPresent(Int.self, forKey: .appId)
-        acl = (try? c.decodeIfPresent([String: AnyCodable].self, forKey: .acl)) ?? nil
+        acl = try c.decodeRecordObject(forKey: .acl)
         isOwner = try c.decodeIfPresent(Bool.self, forKey: .isOwner)
         createdBy = try c.decodeIfPresent(Int.self, forKey: .createdBy)
+        // Only the boolean `false` marks a receipt; Core never sends the flag otherwise.
+        readable = ((try? c.decodeIfPresent(Bool.self, forKey: .readable)) ?? nil) != false
     }
 }
 

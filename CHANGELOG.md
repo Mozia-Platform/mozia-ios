@@ -4,6 +4,33 @@ All notable changes to the Mozia iOS SDK are documented here. The package follow
 versioning and is versioned by git tag (no `v` prefix): from 1.0.0, a breaking change bumps the
 **major** version.
 
+## [Unreleased]
+
+Source-level fixes for Mozia Core 1.1.2 response shapes, pending runtime qualification (unit tests
+written, not yet run in CI; no live run against Core 1.1.2).
+
+### Fixed
+
+- **A record `data` or `acl` sent as a non-empty JSON list no longer loses its values.** Core sends
+  a map whose keys are exactly `0..n-1` as a list. It was decoded as a dictionary under `try?`, so
+  the decode failed and `data` silently became `[:]`. A list now decodes as an index-keyed
+  dictionary (`["a","b"]` -> `["0": "a", "1": "b"]`), on records and on realtime records; `[]`
+  stays an empty dictionary and values nested inside `data` are not changed. This follows the SDK
+  response contract for Core 1.1.2 (§4.2, §5.1).
+
+### Added
+
+- **`MoziaRecord.readable`** (`Bool`, default `true`): `false` on a Core 1.1.2 write receipt
+  (`{id, app_id, collection_id, readable:false, created_at, updated_at}`, no `data`), so an app can
+  tell a withheld body from an empty record. Only the JSON boolean `false` counts. The public
+  memberwise `init` gains a trailing `readable: Bool = true` parameter, so existing calls compile
+  unchanged.
+
+### Documented
+
+- A `null` `created_at`/`updated_at` (possible for imported rows) decodes as `""` on
+  `MoziaRecord`, as before, and as `nil` on `LiveQueryRecord`.
+
 ## [1.0.0]
 
 **First public release**, tag `1.0.0`. It works with Mozia Core 1.0.0 and later and was qualified

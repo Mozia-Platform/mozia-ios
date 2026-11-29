@@ -37,7 +37,7 @@ public struct LiveQueryEventPayload: Decodable, Sendable {
         public init(from decoder: Decoder) throws {
             let container = try decoder.container(keyedBy: CodingKeys.self)
             id = try container.decode(Int.self, forKey: .id)
-            data = ((try? container.decodeIfPresent([String: AnyCodable].self, forKey: .data)) ?? nil) ?? [:]
+            data = try container.decodeRecordObject(forKey: .data) ?? [:]
             createdAt = try container.decodeIfPresent(String.self, forKey: .createdAt)
             updatedAt = try container.decodeIfPresent(String.self, forKey: .updatedAt)
         }

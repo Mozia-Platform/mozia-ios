@@ -281,3 +281,35 @@ func jsonObject(_ dict: [String: Any], path: String) throws -> JSONValue {
     }
     return .object(out)
 }
+
+extension KeyedDecodingContainer {
+    /// A record's top-level `data` or `acl` as an object, whatever JSON shape it came in.
+    ///
+    /// PHP encodes an array whose keys are exactly `0..n-1` as a JSON list, so Core sends `[]`
+    /// for a record whose fields are all hidden from the caller and `["a","b"]` for one whose
+    /// keys are `"0"` and `"1"`. Decoding the list as a dictionary under `try?` turned a
+    /// non-empty list into `[:]` without a word, losing the values. Now:
+    ///
+    /// - an object: unchanged (numeric-string keys stay strings);
+    /// - a list: keyed by index (`["a","b"]` -> `["0": "a", "1": "b"]`), values unchanged;
+    /// - absent or `null`: nil, so the caller can tell "not sent" apart;
+    /// - any other value (Core never sends one): an empty object.
+    ///
+    /// Only the top level: values inside `data` are user content, and a nested `[]` may have
+    /// been stored as `{}`, so they are passed through untouched.
+    func decodeRecordObject(forKey key: Key) throws -> [String: AnyCodable]? {
+        guard let value = try decodeIfPresent(JSONValue.self, forKey: key) else { return nil }
+        switch value {
+        case .object(let object):
+            return object.mapValues { AnyCodable($0) }
+        case .array(let list):
+            var object: [String: AnyCodable] = [:]
+            for (index, element) in list.enumerated() {
+                object[String(index)] = AnyCodable(element)
+            }
+            return object
+        default:
+            return [:]
+        }
+    }
+}

@@ -148,6 +148,12 @@ record ACL on top of both. Without an `acl`, a record an app user creates is own
 `record.isOwner` tells the client whether it created a record (only the creator may change the
 ACL), and `record.acl` is returned only to the creator.
 
+A caller that may write a record but not read it (a write-only ACL grant or an "inbox"
+collection) gets a receipt from `create`/`update`/`patch` with Core 1.1.2: `record.readable` is
+`false`, `data` is empty and `acl`/`isOwner`/`createdBy` are nil. That does not mean the record is
+empty; keep what you sent. A record whose keys are exactly `"0"`, `"1"`, ... can arrive from Core
+as a JSON list; the SDK decodes it back to that index-keyed dictionary.
+
 Grant access with `mozia collections permissions --app <id> --collection <id> --public-read`
 (or `--app-user create,read`), or a `PUT /api/apps/{app}/collections/{id}` using a server-side key.
 
