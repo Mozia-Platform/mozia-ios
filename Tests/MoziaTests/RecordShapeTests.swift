@@ -176,4 +176,13 @@ final class RecordShapeTests: XCTestCase {
         XCTAssertEqual(error?.status, 409)
         XCTAssertEqual(error?.code, "CONFLICT")
     }
+
+    func testEmptyCodeFallsBackToTheStatusTable() async throws {
+        let server = StubServer { _ in .json(409, #"{"success":false,"message":"Conflict.","code":""}"#) }
+        let error = await assertMoziaError {
+            try await RecordsAPI(config: server.config(sessionToken: "s")).delete(appId: 1.asAppId, collectionId: 2, recordId: 3)
+        }
+        XCTAssertEqual(error?.code, "CONFLICT")
+        XCTAssertEqual(error?.message, "Conflict.")
+    }
 }

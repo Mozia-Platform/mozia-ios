@@ -17,6 +17,9 @@ written, not yet run in CI; no live run against Core 1.1.2).
   dictionary (`["a","b"]` -> `["0": "a", "1": "b"]`), on records and on realtime records; `[]`
   stays an empty dictionary and values nested inside `data` are not changed. This follows the SDK
   response contract for Core 1.1.2 (§4.2, §5.1).
+- **An empty `"code": ""` in an error body no longer becomes `MoziaError.code` `""`.** Only a
+  non-empty string counts as a code (SDK response contract §6.1); otherwise the status table
+  decides, so a 409 with an empty code reports `CONFLICT`.
 
 ### Added
 

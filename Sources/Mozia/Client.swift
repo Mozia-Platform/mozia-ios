@@ -71,7 +71,9 @@ public struct MoziaError: Error, Sendable {
         return MoziaError(
             message: envelope?.message ?? "Request failed: \(response.statusCode)",
             status: response.statusCode,
-            code: envelope?.code ?? statusCodes[response.statusCode],
+            // Only a non-empty string is a code (SDK response contract §6.1); otherwise the
+            // status decides, so `"code": ""` on a 409 still reads as CONFLICT.
+            code: envelope?.code.flatMap { $0.isEmpty ? nil : $0 } ?? statusCodes[response.statusCode],
             errors: envelope?.errors,
             retryAfter: retryAfter
         )
