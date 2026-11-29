@@ -53,6 +53,16 @@ final class RecordShapeTests: XCTestCase {
         XCTAssertEqual(server.requests.map(\.method), ["PUT", "PATCH"])
     }
 
+    func testReadableCreateBodyKeepsItsData() async throws {
+        let body = #"{"success":true,"data":"# + row(3, data: #"{"title":"t","n":2}"#) + "}"
+        let server = StubServer { _ in .json(201, body) }
+        let records = RecordsAPI(config: server.config(sessionToken: "s"))
+
+        let record = try await records.create(appId: 1.asAppId, collectionId: 2, data: ["title": "t", "n": 2]).data
+        XCTAssertTrue(record.readable)
+        XCTAssertEqual(record.data.mapValues(\.jsonValue), ["title": "t", "n": 2])
+    }
+
     func testOnlyTheBooleanFalseIsAReceipt() throws {
         XCTAssertTrue(try record(row(1, data: #"{"t":1}"#)).readable, "no flag: readable")
         XCTAssertTrue(try record(row(1, data: "{}", extra: #""readable":true,"#)).readable)
@@ -156,5 +166,14 @@ final class RecordShapeTests: XCTestCase {
         }
         XCTAssertEqual(error?.status, 409)
         XCTAssertEqual(error?.code, "RELATION_DELETE_RESTRICTED")
+    }
+
+    func testCodelessConflictFallsBackToConflict() async throws {
+        let server = StubServer { _ in .json(409, "") }
+        let error = await assertMoziaError {
+            try await RecordsAPI(config: server.config(sessionToken: "s")).delete(appId: 1.asAppId, collectionId: 2, recordId: 3)
+        }
+        XCTAssertEqual(error?.status, 409)
+        XCTAssertEqual(error?.code, "CONFLICT")
     }
 }
