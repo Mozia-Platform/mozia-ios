@@ -4,10 +4,11 @@ All notable changes to the Mozia iOS SDK are documented here. The package follow
 versioning and is versioned by git tag (no `v` prefix): from 1.0.0, a breaking change bumps the
 **major** version.
 
-## [Unreleased]
+## [1.1.0] - 2026-11-30
 
-Source-level fixes for Mozia Core 1.1.2 response shapes, pending runtime qualification (unit tests
-written, not yet run in CI; no live run against Core 1.1.2).
+Release qualifying the Mozia Swift SDK against Mozia Core 1.2.0. **Minimum compatible Mozia Core: 1.2.0.**
+Source-level fixes for the Core response shapes, pending runtime qualification (unit tests
+written, not yet run in CI; no live run).
 
 ### Fixed
 

@@ -674,4 +674,4 @@ actor LiveQueryConnection {
     }
 }
 
-let moziaSDKVersion = "1.0.0"
+let moziaSDKVersion = "1.1.0"

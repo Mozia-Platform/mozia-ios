@@ -13,8 +13,8 @@
 
 ---
 
-Mozia Swift SDK for iOS and macOS — a client for the Mozia Core app API (Core 1.0.0 and later;
-1.0.0 is qualified against Core 1.1.0): app-user auth, records, files and realtime live queries.
+Mozia Swift SDK for iOS and macOS — a client for the Mozia Core app API (minimum compatible
+Mozia Core 1.2.0; 1.1.0 is qualified against Core 1.2.0): app-user auth, records, files and realtime live queries.
 
 ## Installation
 
@@ -22,7 +22,7 @@ Add the package with Swift Package Manager:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Mozia-Platform/mozia-ios.git", from: "1.0.0"),
+    .package(url: "https://github.com/Mozia-Platform/mozia-ios.git", from: "1.1.0"),
 ]
 ```
 
