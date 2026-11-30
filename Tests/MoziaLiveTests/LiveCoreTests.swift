@@ -193,9 +193,13 @@ final class LiveCoreTests: XCTestCase {
         }
         XCTAssertEqual(aclChange?.status, 403)
 
-        // Collection gate: app users may create in `sealed` but never read it.
+        // Collection gate: app users may create in `sealed` but never read it. A write the
+        // caller cannot read comes back as Core 1.1.2's receipt: readable == false, no data.
         let sealed = w.app.collections["sealed"]!
-        _ = try await w.owner.client.records.create(appId: app, collectionId: sealed, data: ["title": "in"])
+        let receipt = try await w.owner.client.records.create(appId: app, collectionId: sealed, data: ["title": "in"]).data
+        XCTAssertFalse(receipt.readable, "a protected write is a receipt, not a readable record")
+        XCTAssertGreaterThan(receipt.id, 0, "the receipt still carries the new id")
+        XCTAssertTrue(receipt.data.isEmpty, "a receipt carries no data")
         let sealedRead = await expectError { try await w.owner.client.records.query(appId: app, collectionId: sealed) }
         XCTAssertTrue([403, 404].contains(sealedRead?.status ?? 0), "\(String(describing: sealedRead))")
 
