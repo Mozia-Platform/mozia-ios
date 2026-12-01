@@ -8,6 +8,9 @@ public final class Mozia: Sendable {
     public let files: FilesAPI
     /// Refused on the device (`CLIENT_UNSUPPORTED`); see ``PushAPI``.
     public let push: PushAPI
+    /// Self-service push installation management for the current device (Core 1.3.0). Uses the
+    /// app-user session; see ``InstallationsAPI``.
+    public let installations: InstallationsAPI
     /// Refused on the device (`CLIENT_UNSUPPORTED`); see ``FunctionsAPI``.
     public let functions: FunctionsAPI
 
@@ -17,6 +20,7 @@ public final class Mozia: Sendable {
         self.records = createRecords(config: config)
         self.files = createFiles(config: config)
         self.push = createPush(config: config)
+        self.installations = createInstallations(config: config)
         self.functions = createFunctions(config: config)
     }
 

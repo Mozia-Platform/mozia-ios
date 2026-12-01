@@ -4,6 +4,38 @@ All notable changes to the Mozia iOS SDK are documented here. The package follow
 versioning and is versioned by git tag (no `v` prefix): from 1.0.0, a breaking change bumps the
 **major** version.
 
+## [Unreleased]
+
+Requires an upcoming **Mozia Core 1.3.0** that serves app-user self-service push installations
+(`me/installation`). Not part of any published tag; source added, unit tests written and not yet
+run in CI.
+
+### Added
+
+- **Self-service push installations** (`Mozia.installations`, `InstallationsAPI`): `register`,
+  `updateToken`, `updateMetadata` and `remove` manage the **current device** with the app-user
+  session only — public app key plus `X-Mozia-Session-Token`, no server key and no `app_user_id`
+  (the owner is the session). The caller supplies the token string (an APNs device token or an
+  application-obtained FCM registration token); the SDK never obtains one from the OS. New typed
+  model `MoziaInstallation` exposes only the masked `deviceTokenSuffix` (the raw token is never
+  returned), with `MoziaDeviceType` (`ios`/`android`/`web`/`desktop`) and `MoziaPushType`
+  (`fcm`/`apns`). Local pre-flight sends no request: an empty token throws `INVALID_ARGUMENT`, a
+  missing session throws `UNAUTHENTICATED`. Server `409 INSTALLATION_OWNERSHIP_CONFLICT` /
+  `INSTALLATION_TOKEN_CONFLICT`, `403` and `401` surface with their codes.
+- **`MoziaPushTokenManager`**: an optional, provider-agnostic token lifecycle `actor` that drives
+  the installation calls from app lifecycle events (`onLogin`, `onTokenRefresh`, `onAccountSwitch`,
+  `onLogout`). One network call at a time; concurrent refreshes are coalesced (register-then-rotate,
+  never two registrations); a session-generation bump discards a stale result without cancelling the
+  already-issued request; `onLogout()` awaits the in-flight sync before the `DELETE`. Observable via
+  `states()` (`AsyncStream<MoziaPushSyncState>`), which carries only the masked suffix — raw tokens
+  are never logged. No new dependencies; preserves the package's Sendable/concurrency posture.
+
+### Unchanged
+
+- `push.send`, `push.register` (arbitrary/privileged) and `functions.invoke` still require a server
+  key and remain refused on the device with `CLIENT_UNSUPPORTED`. Deployment targets, supported
+  platforms, Swift tools version and every existing public API are unchanged.
+
 ## [1.1.0] - 2026-11-30
 
 Release qualifying the Mozia Swift SDK against Mozia Core 1.2.0. **Minimum compatible Mozia Core: 1.1.2 (qualified against 1.2.0).**

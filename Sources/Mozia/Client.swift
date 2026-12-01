@@ -86,6 +86,20 @@ public struct MoziaError: Error, Sendable {
             code: Code.clientUnsupported
         )
     }
+
+    /// A call refused on the device because no app-user session is configured. No request is
+    /// sent; `status` is `0` and `code` is `UNAUTHENTICATED` (the same code Core assigns a 401,
+    /// so a caller can branch on the code without caring whether the session was missing or
+    /// rejected).
+    static func unauthenticated(_ message: String) -> MoziaError {
+        MoziaError(message: message, status: 0, code: statusCodes[401])
+    }
+
+    /// An argument the SDK rejects before sending anything (an empty push token, nothing to
+    /// update). `status` is `0` and `code` is `INVALID_ARGUMENT`.
+    static func invalidArgument(_ message: String) -> MoziaError {
+        MoziaError(message: message, status: 0, code: Code.invalidArgument)
+    }
 }
 
 extension MoziaError: LocalizedError {
