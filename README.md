@@ -22,7 +22,7 @@ Add the package with Swift Package Manager:
 
 ```swift
 dependencies: [
-    .package(url: "https://github.com/Mozia-Platform/mozia-ios.git", from: "1.1.0"),
+    .package(url: "https://github.com/Mozia-Platform/mozia-ios.git", from: "1.2.0"),
 ]
 ```
 

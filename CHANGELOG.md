@@ -1,3 +1,8 @@
+## 1.2.0
+
+- Push notifications: session-scoped installation self-management + MoziaPushTokenManager (provider-agnostic token lifecycle; APNs/FCM). Additive, no new dependencies (no Firebase). Qualified against Core 1.3.0.
+- Fixes the 1.1.0 RecordsAPI.search() compilation defect (also shipped as the 1.1.1 maintenance patch).
+
 # Changelog
 
 All notable changes to the Mozia iOS SDK are documented here. The package follows semantic

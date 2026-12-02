@@ -229,7 +229,7 @@ final class RealtimeTests: XCTestCase {
         defer { Task { try? await unsubscribe() } }
         let socket = try XCTUnwrap(reverb.current)
 
-        XCTAssertEqual(socket.url.absoluteString, "ws://ws.example.test:6001/app/app-key?protocol=7&client=mozia-swift&version=1.1.0&flash=false")
+        XCTAssertEqual(socket.url.absoluteString, "ws://ws.example.test:6001/app/app-key?protocol=7&client=mozia-swift&version=1.2.0&flash=false")
         XCTAssertEqual(recorder.log, ["ready"], "subscribe returns after the channel is joined")
         XCTAssertEqual(paths(server), ["/realtime/subscribe", "/broadcasting/auth"])
 
@@ -255,7 +255,7 @@ final class RealtimeTests: XCTestCase {
         let config = LiveQueryConfig(config: server.config(), reverbKey: "k", reverbHost: "rt.example.test", reverbPort: 443, reverbSecure: true)
         let unsubscribe = try await subscribe(config: config, appId: 1.asAppId, collection: "c", query: [:],
                                               callbacks: LiveQueryCallbacks(), socketFactory: reverb.factory, timing: fastTiming)
-        XCTAssertEqual(reverb.current?.url.absoluteString, "wss://rt.example.test:443/app/k?protocol=7&client=mozia-swift&version=1.1.0&flash=false")
+        XCTAssertEqual(reverb.current?.url.absoluteString, "wss://rt.example.test:443/app/k?protocol=7&client=mozia-swift&version=1.2.0&flash=false")
         try await unsubscribe()
     }
 
