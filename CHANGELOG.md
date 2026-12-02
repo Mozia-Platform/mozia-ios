@@ -4,6 +4,21 @@ All notable changes to the Mozia iOS SDK are documented here. The package follow
 versioning and is versioned by git tag (no `v` prefix): from 1.0.0, a breaking change bumps the
 **major** version.
 
+## [1.1.1] - 2026-12-02
+
+Maintenance release. **Minimum compatible Mozia Core: 1.1.2 (qualified against 1.2.0).**
+Qualified locally on macOS (Swift 6.2, Swift-5 language mode) and the iOS 18.3 Simulator;
+exact-toolchain/runtime items (Swift 5.10 compiler, arm64 runtime, iOS 17.5/18.5) remain unverified.
+
+### Fixed
+
+- **`Records.search()` now compiles.** `RecordsAPI.search` built its query as `[URLQueryItem]`,
+  but `request()`/`makeURL()` take `[(String, String)]` (as the rest of the SDK does), so the
+  1.1.0 package did not build. The query is now built as `[(String, String)]`; the wire shape
+  (`GET /search` with `q`, `limit`, `skip`, `collection_id`) and the public API are unchanged.
+- The realtime-handshake contract tests asserted a stale `version=1.0.0`; they now assert the
+  current `moziaSDKVersion`.
+
 ## [1.1.0] - 2026-11-30
 
 Release qualifying the Mozia Swift SDK against Mozia Core 1.2.0. **Minimum compatible Mozia Core: 1.1.2 (qualified against 1.2.0).**
