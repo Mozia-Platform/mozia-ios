@@ -92,14 +92,19 @@ final class PushTokenManagerTests: XCTestCase {
     func testAStaleResultIsDiscardedButItsRequestStillReachedTheServer() async throws {
         let server = installServer()
         let gate = Gate()
+        let started = Gate()
         // The first sync blocks inside the token provider until we have switched accounts.
         let callCount = Counter()
         let manager = manager(server, token: {
-            if callCount.next() == 1 { await gate.wait() }   // hold the first sync mid-flight
+            if callCount.next() == 1 {
+                await started.open()   // generation 1 has been captured; the sync is in flight
+                await gate.wait()      // hold the first sync mid-flight
+            }
             return "APNS-TOKEN"
         })
 
         await manager.onLogin()                 // starts sync under generation 1 (blocked on the gate)
+        await started.wait()                     // the gen-1 sync is in flight before we switch accounts
         await manager.onAccountSwitch()          // generation 2; coalesced behind the running sync
         await gate.open()                        // release the first sync
 
@@ -122,7 +127,8 @@ final class PushTokenManagerTests: XCTestCase {
         await manager.onLogin()
         await waitUntil { if case .registered = await manager.currentState { return true }; return false }
         await manager.onLogout()
-        XCTAssertEqual(await manager.currentState, .removed)
+        let state = await manager.currentState
+        XCTAssertEqual(state, .removed)
         XCTAssertEqual(methods(server), ["POST", "DELETE"])
     }
 
@@ -142,7 +148,8 @@ final class PushTokenManagerTests: XCTestCase {
         await gate.open()
         await logout.value
         XCTAssertTrue(methods(server).contains("DELETE"))
-        XCTAssertEqual(await manager.currentState, .removed)
+        let state = await manager.currentState
+        XCTAssertEqual(state, .removed)
     }
 
     // MARK: No session
@@ -163,7 +170,8 @@ final class PushTokenManagerTests: XCTestCase {
         let manager = manager(server, token: { nil })
         await manager.onLogin()
         await waitUntil { await manager.currentState == .idle }
-        XCTAssertEqual(await manager.currentState, .idle)
+        let state = await manager.currentState
+        XCTAssertEqual(state, .idle)
         XCTAssertEqual(server.requests.count, 0)
     }
 
