@@ -22,10 +22,10 @@ public struct RecordsAPI: Sendable {
     /// Full-text search across the caller's readable records (`GET /search`). Returns a page
     /// in the same shape as `query`; hidden fields never contribute a match.
     public func search(appId: AppId, q: String, limit: Int? = nil, skip: Int? = nil, collectionId: Int? = nil) async throws -> PaginatedResponse<MoziaRecord> {
-        var items: [URLQueryItem] = [URLQueryItem(name: "q", value: q)]
-        if let limit = limit { items.append(URLQueryItem(name: "limit", value: String(limit))) }
-        if let skip = skip { items.append(URLQueryItem(name: "skip", value: String(skip))) }
-        if let collectionId = collectionId { items.append(URLQueryItem(name: "collection_id", value: String(collectionId))) }
+        var items: [(String, String)] = [("q", q)]
+        if let limit = limit { items.append(("limit", String(limit))) }
+        if let skip = skip { items.append(("skip", String(skip))) }
+        if let collectionId = collectionId { items.append(("collection_id", String(collectionId))) }
         return try await request(config: config, path: apiPath(appId, "/search"), query: items)
     }
 
