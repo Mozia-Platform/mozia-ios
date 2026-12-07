@@ -1,0 +1,121 @@
+name: ios-qualification
+
+# Free GitHub-hosted macos-15 (Apple Silicon, arm64) qualification for the shipped
+# iOS 1.2.0 code. Closes the items that an Intel Mac could not: real arm64 runtime
+# execution, the pinned Xcode 16.4 toolchain, and the iOS 18.5 simulator. The macos-15
+# image ships iOS 18.5 but NOT 17.5, so 17.5 stays unverified on free CI (documented below).
+# Mirrors the CircleCI swift-build-test steps, reusing the repo's own scripts, but 18.5-only.
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - 'ci/ios-qual-**'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: iosqual-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  qualify:
+    name: iOS 1.2.0 qualification (macos-15 / arm64 / Xcode 16.4 / iOS 18.5)
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Select Xcode 16.4
+        run: |
+          XCODE=/Applications/Xcode_16.4.app
+          if [ ! -d "$XCODE" ]; then
+            echo "::error::$XCODE is not installed on this runner image"
+            ls -d /Applications/Xcode*.app
+            exit 1
+          fi
+          sudo xcode-select -switch "$XCODE"
+
+      - name: Record environment (arch / Xcode / Swift / SDKs / runtimes)
+        run: |
+          set -euo pipefail
+          mkdir -p test-results
+          {
+            echo "macos:   $(sw_vers -productVersion) ($(uname -m))"
+            echo "xcode:   $(xcodebuild -version | tr '\n' ' ')"
+            echo "swift:   $(swift --version 2>&1 | head -1)"
+            echo "---- iOS SDKs ----"
+            xcodebuild -showsdks | grep -i ios || true
+            echo "---- iOS simulator runtimes present ----"
+            xcrun simctl list runtimes | grep -i ios || true
+          } | tee test-results/environment.txt
+
+      - name: Resolve dependencies
+        run: swift package resolve
+
+      - name: Build (arm64 toolchain)
+        run: swift build -v
+
+      - name: macOS unit tests on arm64 (>=76, none failed/skipped; live suite excluded)
+        run: |
+          set -uo pipefail
+          mkdir -p test-results/swift
+          swift test --skip MoziaLiveTests --parallel --xunit-output test-results/swift/xunit.xml 2>&1 | tee test-results/swift-test.txt
+          status=${PIPESTATUS[0]}
+          [ $status -eq 0 ] || exit $status
+          python3 - <<'PY'
+          import sys, xml.etree.ElementTree as E
+          r = E.parse('test-results/swift/xunit.xml').getroot()
+          suites = [r] if r.tag == 'testsuite' else list(r.iter('testsuite'))
+          t = sum(int(s.get('tests', 0)) for s in suites); f = sum(int(s.get('failures', 0)) for s in suites)
+          e = sum(int(s.get('errors', 0)) for s in suites); k = sum(int(s.get('skipped', 0) or 0) for s in suites)
+          print(f"tests={t} failures={f} errors={e} skipped={k}")
+          sys.exit(0 if t >= 76 and f == e == k == 0 else 1)
+          PY
+
+      - name: Build for the iOS Simulator (no signing)
+        if: always()
+        run: |
+          set -uo pipefail
+          xcodebuild -scheme Mozia -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/ios-sim CODE_SIGNING_ALLOWED=NO build > test-results/xcodebuild-ios-sim.txt 2>&1
+          status=$?
+          tail -n $([ $status -eq 0 ] && echo 5 || echo 80) test-results/xcodebuild-ios-sim.txt
+          exit $status
+
+      - name: Select + boot the iOS 18.5 simulator
+        run: |
+          set -euo pipefail
+          python3 scripts/ci-ios-simulators.py select test-results/simulators build/sim 18.5
+          xcrun simctl boot "$(cat build/sim/ios-18.5)" || true
+
+      - name: iOS 18.5 Simulator unit tests (xcodebuild test; >=76; live excluded)
+        run: |
+          set -uo pipefail
+          xcodebuild test -scheme Mozia -destination "id=$(cat build/sim/ios-18.5)" -skip-testing:MoziaLiveTests \
+            -derivedDataPath build/ios-test -resultBundlePath build/ios-sim-18.5.xcresult \
+            CODE_SIGNING_ALLOWED=NO > test-results/xcodebuild-test-ios-sim-18.5.txt 2>&1
+          status=$?
+          tail -n $([ $status -eq 0 ] && echo 8 || echo 120) test-results/xcodebuild-test-ios-sim-18.5.txt
+          python3 scripts/ci-ios-simulators.py summary build/ios-sim-18.5.xcresult \
+            test-results/xcodebuild-test-ios-sim-18.5.txt 76 | tee test-results/ios-sim-18.5-summary.txt
+          summary=${PIPESTATUS[0]}
+          [ $status -eq 0 ] && exit $summary || exit $status
+
+      - name: ACL guard (realtime payload carries no record ACL; with self-test)
+        if: always()
+        run: |
+          scripts/check-livequery-acl.sh --self-test
+          scripts/check-livequery-acl.sh
+
+      - name: iOS 17.5 coverage note
+        if: always()
+        run: echo "NOTE iOS 17.5 runtime is not installed on the macos-15 image (18.5 only); iOS 17.5 remains unverified on free CI (would need a runtime download or paid CircleCI)."
+
+      - name: Upload evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ios-1.2.0-qualification-evidence
+          path: test-results/
+          if-no-files-found: warn
