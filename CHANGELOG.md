@@ -1,6 +1,11 @@
 ## 1.2.0
 
 - Push notifications: session-scoped installation self-management + MoziaPushTokenManager (provider-agnostic token lifecycle; APNs/FCM). Additive, no new dependencies (no Firebase). Qualified against Core 1.3.0.
+
+> **Push notifications ship as BETA / experimental.** Real-device APNs/FCM delivery has not been
+> independently verified. `provider_accepted` means the provider accepted the request, not that the
+> device received the notification; duplicate delivery is possible and there is no exactly-once
+> guarantee. Push is not production-stable in this release.
 - Fixes the 1.1.0 RecordsAPI.search() compilation defect (also shipped as the 1.1.1 maintenance patch).
 
 # Changelog
